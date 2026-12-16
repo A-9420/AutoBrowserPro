@@ -18,6 +18,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Apply source patches
         run: |
+          rm -f patches/4.14.79.patch
+          for p in patches/4.14.79-*.patch; do
+            if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
+          done
           git apply patches/4.14.79-rest.patch
           git apply patches/4.14.79-build.patch
           git apply patches/4.14.79-ui.patch
