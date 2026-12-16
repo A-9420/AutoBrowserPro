@@ -220,6 +220,7 @@ public class MainActivity extends Activity {
     private static boolean autoTrans = false;
     /* 原版 3.4.1 设置项补齐后的运行态开关 */
     private boolean nightMode = false;
+    private boolean freezeBg = true;   /* 后台空闲窗口暂停渲染/定时器，跑脚本的窗口不冻结 */
     private boolean gestureOn = true;
     private boolean saveHistoryOn = true;
     private boolean loadFailPause = true;
@@ -479,6 +480,7 @@ public class MainActivity extends Activity {
     private void loadRuntimeSettings() {
         android.content.SharedPreferences p = getSharedPreferences("ab_ui", 0);
         nightMode = p.getBoolean("night", false);
+        freezeBg = p.getBoolean("freeze_bg", true);
         gestureOn = p.getBoolean("gesture", true);
         saveHistoryOn = p.getBoolean("save_history", true);
         loadFailPause = p.getBoolean("load_fail_pause", true);
@@ -6338,6 +6340,7 @@ public class MainActivity extends Activity {
         running = anyRunning();
         applyRunUI();
         try { updateStepEmpty(); } catch (Throwable ignored) { }
+        try { ui.postDelayed(new Runnable() { public void run() { freezeIdleWindows(); } }, 500); } catch (Throwable ignored) { }
     }
 
     private void stopRun(String why) {
@@ -7418,6 +7421,7 @@ public class MainActivity extends Activity {
             { "完整显示子脚本", "脚本列表展开逻辑脚本的分支内容", "show_sub", "swT", "脚本" },
             { "更安全脚本打包", "打包使用新格式，旧版 3.2 及以前可能打不开", "safe_pack", "swT", "脚本" },
             { "窗口最大页面缓存", "每个窗口保留多少页可后退，低内存机调低", "page_cache", "val", "性能" },
+            { "后台窗口冻结", "切走的空闲窗口暂停渲染与定时器，跑脚本的窗口不冻结，切回自动恢复", "freeze_bg", "swT", "性能" },
             { "历史保存天数", "超过天数的浏览历史自动清掉", "history_days", "val", "性能" },
             { "页面图像缓存", "前进后退时显示页面缩略图，低配机可关", "view_cache", "swT", "性能" },
             { "找可用地址", "按域名解析找出还能打开的地址", "findlive", "act", "工具" },
@@ -7431,8 +7435,6 @@ public class MainActivity extends Activity {
             { "展示加载不全页面", "网络差时保留半截页面，不跳本地错误页", "show_incomplete", "swT", "系统" },
             { "每窗 Cookie 隔离", "同一网站多窗口各自保存登录态，切窗自动切换", "cookie_iso", "swT", "系统" },
             { "窗口 Cookie 容器", "查看每个窗口的 Cookie 数量，可单独清空", "cookie_pool", "act", "工具" },
-            { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
-            { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
             { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
@@ -7786,6 +7788,11 @@ public class MainActivity extends Activity {
                 noSleep = on;
                 syncWakeLock();
                 Toast.makeText(this, on ? "已开启：脚本运行期间保持唤醒" : "已关闭系统休眠抑制", Toast.LENGTH_SHORT).show();
+            } else if ("freeze_bg".equals(key)) {
+                freezeBg = on;
+                if (on) freezeIdleWindows();
+                else resumeAllWindows();
+                Toast.makeText(this, on ? "已开启后台冻结：空闲窗口不再空转，切回自动恢复" : "已关闭后台冻结：所有窗口保持活跃", Toast.LENGTH_SHORT).show();
             } else if ("view_cache".equals(key)) {
                 viewCache = on;
                 for (int i = 0; i < winWebs.size(); i++) {
@@ -7922,8 +7929,10 @@ public class MainActivity extends Activity {
         tabLoading.clear(); tabLoading.addAll(ls);
         tabUas.clear(); tabUas.addAll(as);
         tabUaLock.clear(); tabUaLock.addAll(lk);
-        winJars.clear(); winJars.addAll(js);
-        winCookieSeed.clear(); winCookieSeed.addAll(seeds);
+        synchronized (winJars) {
+            winJars.clear(); winJars.addAll(js);
+            winCookieSeed.clear(); winCookieSeed.addAll(seeds);
+        }
         saveWinCookieJars();
         tabCur = 0;
         if (cur != null) { for (int k = 0; k < tabUrls.size(); k++) if (cur.equals(tabUrls.get(k))) { tabCur = k; break; } }
@@ -8586,17 +8595,21 @@ public class MainActivity extends Activity {
     /* ================= 4.14.88 每窗 Cookie 容器 ================= */
 
     private void ensureJarSlots() {
-        while (winJars.size() < tabUrls.size()) winJars.add(new WinCookieJar());
-        while (winCookieSeed.size() < tabUrls.size()) winCookieSeed.add(Boolean.FALSE);
-        // 不在这里裁短：启动时 tabUrls 还没恢复，裁短会把刚读出来的容器丢掉
+        synchronized (winJars) {
+            while (winJars.size() < tabUrls.size()) winJars.add(new WinCookieJar());
+            while (winCookieSeed.size() < tabUrls.size()) winCookieSeed.add(Boolean.FALSE);
+            // 不在这里裁短：启动时 tabUrls 还没恢复，裁短会把刚读出来的容器丢掉
+        }
     }
 
     private WinCookieJar jarOf(int idx) {
         ensureJarSlots();
-        if (idx < 0 || idx >= winJars.size()) return new WinCookieJar();
-        WinCookieJar j = winJars.get(idx);
-        if (j == null) { j = new WinCookieJar(); winJars.set(idx, j); }
-        return j;
+        synchronized (winJars) {
+            if (idx < 0 || idx >= winJars.size()) return new WinCookieJar();
+            WinCookieJar j = winJars.get(idx);
+            if (j == null) { j = new WinCookieJar(); winJars.set(idx, j); }
+            return j;
+        }
     }
 
     private int jarCookieCount(int idx) {
@@ -8629,9 +8642,11 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject();
             JSONArray a = new JSONArray();
-            for (int i = 0; i < winJars.size(); i++) a.put(jarOf(i).toJson());
-            o.put("wins", a);
-            getSharedPreferences("ab_ui", 0).edit().putString("win_cookie_jars", o.toString()).apply();
+            synchronized (winJars) {
+                for (int i = 0; i < winJars.size(); i++) a.put(jarOf(i).toJson());
+                o.put("wins", a);
+                getSharedPreferences("ab_ui", 0).edit().putString("win_cookie_jars", o.toString()).apply();
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -8699,7 +8714,7 @@ public class MainActivity extends Activity {
         try {
             if (idx < 0 || idx >= tabUrls.size()) return;
             WinCookieJar j = jarOf(idx);
-            java.util.ArrayList<String> hs = new java.util.ArrayList<String>(j.hosts.keySet());
+            java.util.ArrayList<String> hs = j.hostKeys();
             j.clear();
             saveWinCookieJars();
             android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
@@ -9294,10 +9309,29 @@ public class MainActivity extends Activity {
     /** 不再按“最近 3 个”销毁：后台窗口保留页面和 JS，只把画面藏起来 */
     private void trimAlive() { }
 
+    /** 空闲窗口冻结：画面隐藏 + WebView.onPause，停掉后台定时器与合成，降 CPU/温度 */
+    private void freezeIdleWindows() {
+        if (!freezeBg) return;
+        for (int i = 0; i < winWebs.size(); i++) {
+            if (i == tabCur) continue;
+            if (runCtxs.containsKey(Integer.valueOf(i))) continue;
+            WebView vw = winWebs.get(i);
+            if (vw != null) { try { vw.onPause(); } catch (Throwable ignored) { } }
+        }
+    }
+
+    /** 关闭冻结时恢复所有窗口 */
+    private void resumeAllWindows() {
+        for (int i = 0; i < winWebs.size(); i++) {
+            WebView vw = winWebs.get(i);
+            if (vw != null) { try { vw.onResume(); } catch (Throwable ignored) { } }
+        }
+    }
+
     /**
-     * 切窗口：每个窗口一个独立 WebView。
-     * 后台只 setVisibility(GONE)，绝不 onPause、绝不 loadUrl 重载——
-     * 这是原版 3.4.1 的做法：页面一直活着，切回来还是原位置，后台 JS 定时器也不停。
+     * 切窗口：每个窗口一个独立 WebView，页面状态留在各自 WebView。
+     * 空闲窗口只 onPause 停掉渲染和定时器（跑脚本的窗口不冻结），切回 onResume 恢复，
+     * 既保留页面又不让几十个后台页一起空转。
      */
     private void activateTab(final int idx, final String url) {
         if (idx < 0 || idx >= tabUrls.size()) return;
@@ -9306,10 +9340,15 @@ public class MainActivity extends Activity {
         WebView old = web;
         if (old != null && old != nv) {
             try { old.setVisibility(View.GONE); } catch (Throwable ignored) { }
+            int oi = winIndexOf(old);
+            if (freezeBg && (oi < 0 || !runCtxs.containsKey(Integer.valueOf(oi)))) {
+                try { old.onPause(); } catch (Throwable ignored) { }
+            }
         }
         web = nv;
         tabCur = idx;
         try { nv.setVisibility(View.VISIBLE); } catch (Throwable ignored) { }
+        try { nv.onResume(); } catch (Throwable ignored) { }
         updateWinBadge();
         refreshNav();
         curUrl = tabUrls.get(idx);
@@ -9386,17 +9425,7 @@ public class MainActivity extends Activity {
         }
         tabCur = tabUrls.size() - 1;
         updateWinBadge();
-        web.loadUrl(HOME);
-        ui.postDelayed(new Runnable() { public void run() {
-            try {
-                dg("HB u=" + (web.getUrl() == null ? "-" : web.getUrl())
-                        + " att=" + web.isAttachedToWindow()
-                        + " sz=" + web.getWidth() + "x" + web.getHeight()
-                        + " vis=" + web.getVisibility()
-                        + " src=" + (web.getParent() == null ? "-" : web.getParent().getClass().getSimpleName()));
-            } catch (Throwable ignored) { }
-            ui.postDelayed(this, 3000);
-        } }, 3000);
+        activateTab(tabCur, HOME);
         Toast.makeText(this, "已新建 " + n + " 个窗口，共 " + tabUrls.size() + " 个", Toast.LENGTH_SHORT).show();
         showTabs();
     }
@@ -18375,12 +18404,12 @@ public class MainActivity extends Activity {
         super.onTrimMemory(level);
         try {
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-                OcrDddd idle = OcrDddd.get(this);
+                OcrDddd idle = OcrDddd.peek();
                 if (idle != null) idle.releaseIdle(60000);
                 WebTranslate.trimMemory();
             }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
-                OcrDddd now = OcrDddd.get(this);
+                OcrDddd now = OcrDddd.peek();
                 if (now != null) now.releaseNow();
             }
         } catch (Throwable ignored) { }
@@ -18388,7 +18417,7 @@ public class MainActivity extends Activity {
 
     public void onLowMemory() {
         super.onLowMemory();
-        try { OcrDddd now2 = OcrDddd.get(this); if (now2 != null) now2.releaseNow(); WebTranslate.trimMemory(); } catch (Throwable ignored) { }
+        try { OcrDddd now2 = OcrDddd.peek(); if (now2 != null) now2.releaseNow(); WebTranslate.trimMemory(); } catch (Throwable ignored) { }
     }
 
     protected void onDestroy() {
