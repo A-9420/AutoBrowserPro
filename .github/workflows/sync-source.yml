@@ -16,9 +16,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Apply 4.14.80 patches
+      - name: Apply 4.14.81 patches
         run: |
-          for p in patches/4.14.80-*.patch; do
+          for p in patches/4.14.81-*.patch; do
             if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
             echo "apply $p"
             git apply "$p"
@@ -31,6 +31,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.80 (vc491) 真多窗口"
+            git commit -m "sync source 4.14.81 (vc492) 真多窗口+下载修复"
             git push
           fi
