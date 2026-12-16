@@ -1,0 +1,29 @@
+name: sync-4.14.87
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-4.14.87.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download patch
+        run: curl -fsSL https://dpaste.org/1unZk/raw -o /tmp/ab87.patch && wc -c /tmp/ab87.patch
+      - name: Apply patch
+        run: git apply -p1 --whitespace=nowarn /tmp/ab87.patch
+      - name: Commit and push
+        run: |
+          git config user.email '102840462+A-9420@users.noreply.github.com'
+          git config user.name 'A-9420'
+          git add -A
+          git commit -m 'source: sync 4.14.87 (vc498)'
+          git push origin HEAD:main
