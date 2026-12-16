@@ -1,0 +1,38 @@
+AutoBrowserPro 4.14.89（versionCode 500）
+========================================
+
+定位：全工程审计收口版 —— 去重、修 bug、降温和原版比对，不新增半成品功能
+
+一、这版修掉的真实问题
+1. 设置页「关于」分组里「检查更新」「重启应用」各重复两次，已删掉重复行，设置项 40 → 39。
+2. 内存回收反而加载模型：onTrimMemory/onLowMemory 原来调用 OcrDddd.get()，系统一喊内存紧就先读 13MB 模型、再建 ONNX 会话，越省越吃内存。改为 OcrDddd.peek()，只在已经加载过时才释放，绝不反向加载。
+3. 窗口 Cookie 容器并发不安全：shouldInterceptRequest 在后台线程读，切窗/回灌在 UI 线程写，HashMap 和 ArrayList 都可能被同时改。WinCookieJar 的读写方法全部加锁，窗口池的扩容/替换/保存也加锁。
+4. 一键多开“当前窗口错位”：原来建完窗口后 tabCur 指到最后一个，但 web 还停在旧窗口，还留了一个每 3 秒无限打印的调试 Runnable。改为 activateTab(tabCur, HOME)，并删掉无限日志。
+5. 多窗口越开越热：新增「后台窗口冻结」默认开启。切走的空闲窗口执行 WebView.onPause()，停掉渲染和 JS 定时器；正在跑脚本的窗口不冻结；切回 onResume 恢复。窗口数量仍然不设上限。
+
+二、全工程去重清理
+- 删除 MainActivity 设置表重复项 2 行。
+- 删除 assets/proxy_sources.txt.bak2636（202K，0 引用）。
+- 删除 res/drawable-nodpi/scriptlist_show.png（与 bottombar_backward_normal.png 字节完全相同，0 引用）。
+- 删除 src.bak330 / src.bak340 / src.bak350 三份旧源码副本。
+- 删除 pkg/ 下 22 个旧版解包目录（约 678MB）。
+- 清理根目录 4.14.85 及以前的 61 个源码 zip，保留 4.14.86/87/88 三版。
+- 清理 backups 里 4.14.85 及以前的旧包。
+- 清理根目录 _patch*.py、_audit*.py、_*.txt、_new_activity_main.xml 等临时脚本。
+
+三、原版 3.4.1 比对结论
+- 原版实际设置项 27 项（General 5 / Network 5 / Script 5 / Performance 4 / System 8），当前 39 项，常用、网页、脚本、性能、系统、工具、关于都有对应；原版「禁用启动广告」本版没有启动广告，不需要。
+- 原版脚本类型 24 种，当前 28 种；原生 24 种中的点击、提交、刷新、进入网址、本地脚本集、脚本替换、插件、三类逻辑、验证码、数值对比、文字替换、暂停、停止、新建窗口、延时、后退、前进、点击图片、脚本说明、通知、控制开关、重置次数全部可导入并执行。原版旧的 type_base（全局变量）、type_encrypt_script（加密脚本）、type_logic_localtime_old、type_reset_limitcount_old 属于旧格式/未开放格式，列入 4.14.90 兼容计划，不在本版假装支持。
+- 原版多窗口从 Manifest 可确认使用 XMContainer 的 Container0~Container99 共 100 个容器 Activity；设置里的「多开数 3/5/10/20/30/50」控制同时载入数量。真实 dex 被 360 加固，无法直接反编译核对内部实现；本版只按可验证的组件与资源做对照，不编造原版源码细节。
+- 当前是单 Activity + 每窗独立 WebView，窗口数不设上限；这版的空闲冻结就是对原版“系统自动 pause 后台 Activity”的等价替代。
+
+四、本版没有做的事（不冒充完成）
+- 没有做每窗独立进程 + setDataDirectorySuffix，网页内 XHR/document.cookie 仍落系统 CookieManager。
+- 没有做在线脚本商城、QQ/百度/微信登录分享、支付、Bugly 崩溃上报。
+- 没有做全局变量 type_base 和加密脚本。
+
+五、验证
+- versionCode=500，versionName=4.14.89，minSdk 24，targetSdk 34。
+- APK 24,251,632 字节，SHA256 e48b24ef22835c2159127bd8f30ff69f608eafe8ba7a65815b7837b5759907d0。
+- zipalign 4 字节对齐通过；apksigner v2/v3 通过。
+- 已确认新 APK 内不再包含 proxy_sources.txt.bak2636。

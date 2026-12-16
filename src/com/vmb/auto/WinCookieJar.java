@@ -34,11 +34,11 @@ public class WinCookieJar {
         }
     }
 
-    public boolean isEmpty() {
+    public synchronized boolean isEmpty() {
         return hosts.isEmpty();
     }
 
-    public int cookieCount() {
+    public synchronized int cookieCount() {
         int n = 0;
         for (String v : hosts.values()) {
             if (v == null || v.length() == 0) continue;
@@ -47,12 +47,12 @@ public class WinCookieJar {
         return n;
     }
 
-    public int hostCount() {
+    public synchronized int hostCount() {
         return hosts.size();
     }
 
     /** 取当前 URL 应该带的 Cookie 头；同时匹配父域，例如 .example.com 对 a.example.com 生效 */
-    public String headerFor(String url) {
+    public synchronized String headerFor(String url) {
         String host = hostOf(url);
         if (host.length() == 0) return "";
         StringBuilder sb = new StringBuilder();
@@ -72,7 +72,7 @@ public class WinCookieJar {
     }
 
     /** 用系统 CookieManager 抓到的整条 Cookie 覆盖这个 host */
-    public void putHost(String host, String cookieLine) {
+    public synchronized void putHost(String host, String cookieLine) {
         if (host == null || host.length() == 0) return;
         host = host.toLowerCase(Locale.US);
         if (cookieLine == null || cookieLine.trim().length() == 0) {
@@ -84,7 +84,7 @@ public class WinCookieJar {
     }
 
     /** 解析 Set-Cookie，合并 name=value；Path/HttpOnly/SameSite 等属性不参与存储 */
-    public void addSetCookie(String url, String setCookie) {
+    public synchronized void addSetCookie(String url, String setCookie) {
         if (setCookie == null) return;
         String host = hostOf(url);
         if (host.length() == 0) return;
@@ -124,12 +124,16 @@ public class WinCookieJar {
         lastUsed = System.currentTimeMillis();
     }
 
-    public void clear() {
+    public synchronized java.util.ArrayList<String> hostKeys() {
+        return new java.util.ArrayList<String>(hosts.keySet());
+    }
+
+    public synchronized void clear() {
         hosts.clear();
         lastUsed = 0;
     }
 
-    public JSONObject toJson() {
+    public synchronized JSONObject toJson() {
         JSONObject o = new JSONObject();
         try {
             for (String k : hosts.keySet()) o.put(k, hosts.get(k));

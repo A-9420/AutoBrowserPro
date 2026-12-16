@@ -29,6 +29,11 @@ public class OcrDddd {
     private byte[] modelBytes;      /* 模型原始字节（13M）留着复用，避免每次重新读 assets */
     private long lastUse = 0;
 
+    /** 只取已经创建过的实例，不触发模型加载：内存回收路径专用，避免“为了省内存反而加载模型” */
+    public static synchronized OcrDddd peek() {
+        return inst;
+    }
+
     public static synchronized OcrDddd get(Context c) {
         if (inst == null) inst = new OcrDddd();
         if (!inst.ready) {
