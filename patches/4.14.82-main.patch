@@ -1,0 +1,251 @@
+--- a/src/com/vmb/auto/MainActivity.java
++++ b/src/com/vmb/auto/MainActivity.java
+@@ -406,6 +406,8 @@
+     private final java.util.ArrayList<String> tabUrls = new java.util.ArrayList<String>();
+     private final java.util.ArrayList<String> tabTitles = new java.util.ArrayList<String>();
+     private int tabCur = 0;
++    /** 每个窗口的独立标识（UA）：空串=跟随全局；和 tabUrls 一一下标对应 */
++    private final java.util.ArrayList<String> tabUas = new java.util.ArrayList<String>();
+     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
+     private final java.util.ArrayList<Boolean> tabLoading = new java.util.ArrayList<Boolean>();
+     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
+@@ -1033,26 +1035,30 @@
+         return u;
+     }
+ 
+-    private void applyUa(WebSettings s) {
++    /** 全局标识解析：返回当前设置对应的 UA 字符串（不直接写进 WebSettings） */
++    private String resolvedUa(WebSettings s) {
+         if (sysUa == null) {
+             try { sysUa = android.webkit.WebSettings.getDefaultUserAgent(this); } catch (Throwable t) { }
+-            if (sysUa == null) sysUa = s.getUserAgentString();
++            if (sysUa == null && s != null) sysUa = s.getUserAgentString();
++            if (sysUa == null) sysUa = "";
+         }
+         String origin = sysUa;
+         int mode = getSharedPreferences("ab_ui", 0).getInt("ua", 0);
+         if (mode == 3) {
+             String cu = getSharedPreferences("ab_ui", 0).getString("ua_custom", "");
+-            s.setUserAgentString(cu.length() > 0 ? cu : origin);
+-            return;
++            return cu.length() > 0 ? cu : origin;
+         }
+         if (mode > 3 && mode < UA_PRESETS.length && UA_PRESETS[mode][1] != null && UA_PRESETS[mode][1].length() > 0) {
+-            s.setUserAgentString(UA_PRESETS[mode][1]);
+-            return;
++            return UA_PRESETS[mode][1];
+         }
+-        if (mode > 3) { s.setUserAgentString(cleanMobileUa()); return; }   /* 越界残留值退回手机默认 */
+-        if (mode == 1) s.setUserAgentString(UA_PRESETS[1][1]);
+-        else if (mode == 2) s.setUserAgentString(UA_PRESETS[2][1]);
+-        else s.setUserAgentString(cleanMobileUa());
++        if (mode > 3) return cleanMobileUa();   /* 越界残留值退回手机默认 */
++        if (mode == 1) return UA_PRESETS[1][1];
++        else if (mode == 2) return UA_PRESETS[2][1];
++        return cleanMobileUa();
++    }
++
++    private void applyUa(WebSettings s) {
++        s.setUserAgentString(resolvedUa(s));
+     }
+ 
+     /** 当前标识名称，给「运行环境」和切换按钮用 */
+@@ -4182,6 +4188,7 @@
+                 releaseWin(tabCur);
+                 tabUrls.remove(tabCur);
+                 tabTitles.remove(tabCur);
++                if (tabCur < tabUas.size()) tabUas.remove(tabCur);
+                 if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
+                 logMsg("（关闭当前窗口）剩 " + tabUrls.size() + " 个");
+                 activateTab(tabCur, tabUrls.get(tabCur));
+@@ -5413,6 +5420,7 @@
+                 releaseWin(tabCur);
+                 tabUrls.remove(tabCur);
+                 tabTitles.remove(tabCur);
++                if (tabCur < tabUas.size()) tabUas.remove(tabCur);
+                 if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
+                 activateTab(tabCur, tabUrls.get(tabCur));
+             } else finishRun("已关闭最后一个窗口，脚本结束");
+@@ -6947,15 +6955,19 @@
+         java.util.ArrayList<String> us = new java.util.ArrayList<String>();
+         java.util.ArrayList<String> ts = new java.util.ArrayList<String>();
+         java.util.ArrayList<Boolean> ls = new java.util.ArrayList<Boolean>();
++        java.util.ArrayList<String> as = new java.util.ArrayList<String>();
++        ensureUaSlots();
+         for (Integer o : ord) {
+             int i = o.intValue();
+             us.add(tabUrls.get(i));
+             ts.add(i < tabTitles.size() ? tabTitles.get(i) : "");
+             ls.add(Boolean.valueOf(i < tabLoading.size() ? tabLoading.get(i).booleanValue() : false));
++            as.add(i < tabUas.size() ? tabUas.get(i) : "");
+         }
+         tabUrls.clear(); tabUrls.addAll(us);
+         tabTitles.clear(); tabTitles.addAll(ts);
+         tabLoading.clear(); tabLoading.addAll(ls);
++        tabUas.clear(); tabUas.addAll(as);
+         tabCur = 0;
+         if (cur != null) { for (int k = 0; k < tabUrls.size(); k++) if (cur.equals(tabUrls.get(k))) { tabCur = k; break; } }
+         updateWinBadge();
+@@ -7011,6 +7023,7 @@
+                 releaseWin(idx);
+                 tabUrls.remove(idx);
+                 tabTitles.remove(idx);
++                if (idx < tabUas.size()) tabUas.remove(idx);
+                 if (idx < tabLoading.size()) tabLoading.remove(idx);
+                 // 原来只夹了一下上界：关掉当前窗口前面的窗口时下标不左移，会把「别的窗口」当当前
+                 boolean closedCur = idx == was;
+@@ -7083,6 +7096,24 @@
+         et.setPadding(dp(8), dp(6), dp(8), dp(6));
+         box.addView(et, new LinearLayout.LayoutParams(-1, dp(38)));
+ 
++        TextView uaHead = new TextView(this);
++        uaHead.setText("本窗标识（UA）· 不影响其它窗口");
++        uaHead.setTextSize(10.5f);
++        uaHead.setTextColor(0xFF7C8695);
++        uaHead.setPadding(0, dp(7), 0, dp(3));
++        box.addView(uaHead);
++
++        final EditText uaEt = new EditText(this);
++        uaEt.setText(hasOwnUa(idx) ? tabUas.get(idx) : "");
++        uaEt.setHint("留空跟随全局：" + cut(winUa(idx), 64));
++        uaEt.setTextSize(10.5f);
++        uaEt.setTextColor(0xFFF0F0F0);
++        uaEt.setHintTextColor(0xFF6B7480);
++        uaEt.setMaxLines(2);
++        uaEt.setBackgroundResource(R.drawable.bg_pop_input);
++        uaEt.setPadding(dp(8), dp(6), dp(8), dp(6));
++        box.addView(uaEt, new LinearLayout.LayoutParams(-1, dp(48)));
++
+         LinearLayout bar = new LinearLayout(this);
+         bar.setOrientation(LinearLayout.HORIZONTAL);
+         bar.setGravity(Gravity.END);
+@@ -7104,7 +7135,7 @@
+         save.setPadding(dp(10), 0, dp(10), 0);
+         bar.addView(save, new LinearLayout.LayoutParams(-2, -1));
+ 
+-        final Dialog d = popBelow(box, anchor, dp(150));
++        final Dialog d = popBelow(box, anchor, dp(238));
+         clear.setOnClickListener(new View.OnClickListener() {
+             public void onClick(View v) {
+                 if (idx < tabTitles.size()) tabTitles.set(idx, "");
+@@ -7120,12 +7151,29 @@
+             public void onClick(View v) {
+                 String n = et.getText() == null ? "" : et.getText().toString().trim();
+                 if (idx < tabTitles.size()) tabTitles.set(idx, n);
++                String nu = uaEt.getText() == null ? "" : uaEt.getText().toString().trim();
++                ensureUaSlots();
++                boolean uaChanged = false;
++                if (idx >= 0 && idx < tabUas.size()) {
++                    String oldU = tabUas.get(idx);
++                    uaChanged = !nu.equals(oldU);
++                    tabUas.set(idx, nu);
++                }
+                 saveData();
++                if (uaChanged) {
++                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
++                    if (vw != null) {
++                        applyWinUa(idx, vw);
++                        if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
++                    }
++                    Toast.makeText(MainActivity.this, nu.length() > 0 ? "本窗标识已生效，正在重新加载" : "已恢复跟随全局标识，正在重新加载", Toast.LENGTH_SHORT).show();
++                } else {
++                    Toast.makeText(MainActivity.this, n.length() > 0 ? ("已改名为「" + cut(n, 16) + "」") : "已清空名字，改回自动取域名", Toast.LENGTH_SHORT).show();
++                }
+                 touchTab(u, n);
+                 d.dismiss();
+                 try { tabsDlg.dismiss(); } catch (Throwable ignored) { }
+                 showTabs();
+-                Toast.makeText(MainActivity.this, n.length() > 0 ? ("已改名为「" + cut(n, 16) + "」") : "已清空名字，改回自动取域名", Toast.LENGTH_SHORT).show();
+             }
+         });
+         d.show();
+@@ -7149,7 +7197,7 @@
+     }
+ 
+     private void recordTab(String u) {
+-        if (tabUrls.isEmpty()) { tabUrls.add(u); tabTitles.add(""); tabCur = 0; }
++        if (tabUrls.isEmpty()) { tabUrls.add(u); tabTitles.add(""); tabUas.add(""); tabCur = 0; }
+         int i = Math.max(0, Math.min(tabUrls.size() - 1, tabCur));
+         tabUrls.set(i, u);
+         String t = web.getTitle();
+@@ -7369,6 +7417,32 @@
+     private void ensureWinSlots() {
+         while (winWebs.size() < tabUrls.size()) winWebs.add(null);
+         while (winWebs.size() > tabUrls.size()) winWebs.remove(winWebs.size() - 1);
++        ensureUaSlots();
++    }
++
++    /** 每个窗口的 UA 列表跟着窗口数量对齐；空串表示跟随全局 */
++    private void ensureUaSlots() {
++        while (tabUas.size() < tabUrls.size()) tabUas.add("");
++        while (tabUas.size() > tabUrls.size()) tabUas.remove(tabUas.size() - 1);
++    }
++
++    /** 第 idx 个窗口实际使用的 UA：本窗有值就用本窗，否则跟随全局 */
++    private String winUa(int idx) {
++        ensureUaSlots();
++        String u = idx >= 0 && idx < tabUas.size() ? tabUas.get(idx) : "";
++        if (u == null || u.length() == 0) return resolvedUa(null);
++        return u;
++    }
++
++    private boolean hasOwnUa(int idx) {
++        ensureUaSlots();
++        return idx >= 0 && idx < tabUas.size() && tabUas.get(idx).length() > 0;
++    }
++
++    /** 把本窗 UA 真正写进 WebSettings；空串则恢复全局 */
++    private void applyWinUa(int idx, WebView vw) {
++        if (vw == null) return;
++        try { vw.getSettings().setUserAgentString(winUa(idx)); } catch (Throwable ignored) { }
+     }
+ 
+     private WebView ensureWin(int idx) {
+@@ -7378,6 +7452,7 @@
+         if (vw == null) {
+             vw = new WebView(this);
+             setupWeb(vw);
++            applyWinUa(idx, vw);
+             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+             vw.setLayoutParams(lp);
+             vw.setVisibility(View.GONE);
+@@ -7445,6 +7520,7 @@
+         curTitle = idx < tabTitles.size() ? tabTitles.get(idx) : "";
+         apiSetUrl(curUrl);
+         String target = (url == null || url.length() == 0) ? tabUrls.get(idx) : url;
++        applyWinUa(idx, nv);
+         String now = null;
+         try { now = nv.getUrl(); } catch (Throwable ignored) { }
+         if (target != null && target.length() > 0 && !target.equals(now)) {
+@@ -7698,8 +7774,10 @@
+                             String keep = tabUrls.size() > 0 ? tabUrls.get(tabCur) : HOME;
+                             tabUrls.clear();
+                             tabTitles.clear();
++                            tabUas.clear();
+                             tabUrls.add(keep);
+                             tabTitles.add("窗口1");
++                            tabUas.add("");
+                             tabCur = 0;
+                             updateWinBadge();
+                             Toast.makeText(MainActivity.this, "已关闭其他窗口，只剩当前这一个", Toast.LENGTH_SHORT).show();
+@@ -7724,8 +7802,10 @@
+                         public void onClick(DialogInterface d, int i) {
+                             tabUrls.clear();
+                             tabTitles.clear();
++                            tabUas.clear();
+                             tabUrls.add(HOME);
+                             tabTitles.add("新窗口");
++                            tabUas.add("");
+                             tabCur = 0;
+                             try { web.clearHistory(); } catch (Throwable ignored) { }
+                             resetWindows(HOME);
+@@ -7739,7 +7819,8 @@
+             Toast.makeText(this, "书签是空的：先在网页里点「加入书签」", Toast.LENGTH_SHORT).show();
+             tabUrls.clear();
+             tabTitles.clear();
+-            for (String[] a : bm) { tabUrls.add(a[1]); tabTitles.add(a[0]); }
++            tabUas.clear();
++            for (String[] a : bm) { tabUrls.add(a[1]); tabTitles.add(a[0]); tabUas.add(""); }
+             tabCur = 0;
+             // 恢复时按最近使用时间排序：最常用的窗口排在最前（T057）
+             for (String[] a : bm) touchTab(a[1], a[0]);
