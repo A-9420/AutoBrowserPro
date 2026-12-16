@@ -39,6 +39,8 @@ public class RunCtx {
     public String failReason = "";
     public int failCount = 0;
     public int navTimeouts = 0;
+    public int retryLeft = 0;          // 本窗本页剩余的自动重载次数
+    public String retryUrl = "";       // 正在重试的地址，防止换页后误用旧计数
     public int okRound = 0;
     public int failRound = 0;
     public int skippedSteps = 0;

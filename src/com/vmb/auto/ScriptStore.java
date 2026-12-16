@@ -165,6 +165,31 @@ public class ScriptStore {
         if (l.equals("logic_num")) return T_LOGIC_NUM;
         if (l.equals("compare_num")) return T_COMPARE_NUM;
         if (l.equals("wait_text")) return T_WAIT_TEXT;
+        /* 原版 3.4.1 资源里的类型名是 type_xxx，导入它导出的脚本时直接认 */
+        if (l.equals("type_click")) return T_CLICK_TEXT;
+        if (l.equals("type_submit")) return T_SUBMIT;
+        if (l.equals("type_reload")) return T_RELOAD;
+        if (l.equals("type_enter_site")) return T_GOTO;
+        if (l.equals("type_run_local_scripts")) return T_RUN_LOCAL;
+        if (l.equals("type_change_script")) return T_CHANGE_SCRIPT;
+        if (l.equals("type_run_plugin")) return T_RUN_PLUGIN;
+        if (l.equals("type_logic_textappear")) return T_LOGIC_TEXT;
+        if (l.equals("type_logic_comparetime")) return T_LOGIC_TIME;
+        if (l.equals("type_logic_compare_num")) return T_LOGIC_NUM;
+        if (l.equals("type_captcha_img_rec")) return T_CAPTCHA;
+        if (l.equals("type_compare_num")) return T_COMPARE_NUM;
+        if (l.equals("type_text_replace")) return T_TEXT_REPLACE;
+        if (l.equals("type_pause_scripts")) return T_PAUSE;
+        if (l.equals("type_stop_scripts")) return T_STOP;
+        if (l.equals("type_new_window")) return T_NEW_WINDOW;
+        if (l.equals("type_time_delay")) return T_SLEEP;
+        if (l.equals("type_goback")) return T_BACK;
+        if (l.equals("type_goforward")) return T_FORWARD;
+        if (l.equals("type_click_img")) return T_CLICK_IMAGE;
+        if (l.equals("type_script_info")) return T_SCRIPT_INFO;
+        if (l.equals("type_script_notice")) return T_NOTICE;
+        if (l.equals("type_control_enable")) return T_CONTROL;
+        if (l.equals("type_reset_limitcount")) return T_RESET_LIMIT;
         return null;
     }
 
@@ -188,6 +213,9 @@ public class ScriptStore {
             boolean ex = s.optBoolean("exact", false) || s.optBoolean("exactly", false) || s.optBoolean("精确", false);
             String exs = s.optString("exact", "").trim().toLowerCase();
             if (exs.equals("1") || exs.equals("true") || exs.equals("是") || exs.equals("完全匹配")) ex = true;
+            /* 原版 3.4.1 的字段名是 click_only_text_equal，导入老脚本必须认 */
+            String ce = s.optString("click_only_text_equal", "").trim().toLowerCase();
+            if (ce.equals("1") || ce.equals("true") || ce.equals("是") || ce.equals("完全匹配")) ex = true;
             s.put("exact", ex);
             /* 关键：编辑器里点的是 text_clicked，执行引擎读 param。
                外部 .zds 只有 text_clicked 时 param 为空，JS 收到空文字会退化成“点页面第一个可点元素”，
@@ -206,6 +234,14 @@ public class ScriptStore {
                 if (s.optString("param", "").length() == 0) s.put("param", s.optString("inputlist", ""));
                 if (s.optString("btn", "").length() == 0) s.put("btn", s.optString("but_str", ""));
                 if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
+                if (!s.has("regex")) {
+                    String rg = s.optString("input_reg_transform", "").trim().toLowerCase();
+                    s.put("regex", rg.equals("1") || rg.equals("true") || rg.equals("是"));
+                }
+                if (!s.has("keep")) {
+                    String ke = s.optString("input_empty_as_default", "").trim().toLowerCase();
+                    s.put("keep", ke.equals("1") || ke.equals("true") || ke.equals("是"));
+                }
             }
             if (!s.has("delay")) s.put("delay", s.optInt("delay", s.optInt("延时", 0)));
             if (!s.has("before")) s.put("before", s.optString("前置", ""));
