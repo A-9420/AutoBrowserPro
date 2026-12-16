@@ -1,0 +1,440 @@
+package com.vmb.auto;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** 脚本集（步骤列表）+ 全局设置 */
+public class ScriptStore {
+
+    private static final String PREF = "ab_script";
+
+    public static final String T_CLICK_TEXT = "click_text";
+    public static final String T_SUBMIT = "submit";
+    public static final String T_RELOAD = "reload";
+    public static final String T_GOTO = "goto";
+    public static final String T_RUN_LOCAL = "run_local";
+    public static final String T_CHANGE_SCRIPT = "change_script";
+    public static final String T_RUN_PLUGIN = "run_plugin";
+    public static final String T_LOGIC_TEXT = "logic_text";
+    public static final String T_LOGIC_TIME = "logic_time";
+    public static final String T_LOGIC_NUM = "logic_num";
+    public static final String T_CAPTCHA = "captcha";
+    public static final String T_COMPARE_NUM = "compare_num";
+    public static final String T_TEXT_REPLACE = "text_replace";
+    public static final String T_PAUSE = "pause";
+    public static final String T_STOP = "stop";
+    public static final String T_NEW_WINDOW = "new_window";
+    public static final String T_SLEEP = "sleep";
+    public static final String T_BACK = "back";
+    public static final String T_FORWARD = "forward";
+    public static final String T_CLICK_IMAGE = "click_image";
+    public static final String T_SCRIPT_INFO = "script_info";
+    public static final String T_NOTICE = "notice";
+    public static final String T_CONTROL = "control";
+    public static final String T_RESET_LIMIT = "reset_limit";
+    public static final String T_JS = "js";
+    public static final String T_WAIT_TEXT = "wait_text";
+    public static final String T_RAND_SLEEP = "rand_sleep";
+    public static final String T_CLOSE_WIN = "close_win";
+    public static final String T_CLIP = "clip";
+
+    /** 与原版「脚本类型」顺序一致 */
+    public static final String[] TYPES = {
+            T_CLICK_TEXT, T_SUBMIT, T_RELOAD, T_GOTO, T_RUN_LOCAL, T_CHANGE_SCRIPT, T_RUN_PLUGIN,
+            T_LOGIC_TEXT, T_LOGIC_TIME, T_LOGIC_NUM, T_CAPTCHA, T_COMPARE_NUM, T_TEXT_REPLACE,
+            T_PAUSE, T_STOP, T_NEW_WINDOW, T_SLEEP, T_BACK, T_FORWARD, T_CLICK_IMAGE,
+            T_SCRIPT_INFO, T_NOTICE, T_CONTROL, T_RESET_LIMIT,
+            T_JS, T_RAND_SLEEP, T_CLOSE_WIN, T_CLIP
+    };
+
+    public static final String[] TYPE_LABELS = {
+            "点击文字", "输入框提交", "刷新网页", "进入网址", "执行本地脚本集", "脚本替换", "执行插件",
+            "逻辑脚本-出现文字", "逻辑脚本-时间对比", "逻辑脚本-数值对比", "验证码图片识别", "数值对比",
+            "网页文字替换", "脚本暂停", "脚本停止", "新建窗口并执行脚本", "延时脚本", "网页后退",
+            "网页前进", "点击图片", "脚本说明", "通知栏提醒", "控制脚本开关", "重置限制次数",
+            "执行JavaScript", "随机延时", "关闭当前窗口", "复制文字到剪贴板"
+    };
+
+    private static final String[] INFOS = {
+            "*使用这个脚本来点击网页中的文字链接（注:只能点击普通文字链接，按钮类型的可能需要输入框提交脚本才能点击）",
+            "*使用这个脚本来提交页面中的表单",
+            "*重新加载当前网页",
+            "*在脚本里跳到指定网址",
+            "*执行已保存的另一个脚本集",
+            "*把当前脚本集替换为另一个脚本集",
+            "*调用插件执行动作",
+            "*判断页面上是否出现某段文字，出现才继续",
+            "*按设定的时间点判断是否继续",
+            "*判断页面上的数值大小，按结果走不同分支",
+            "*识别页面上的验证码图片并填入输入框",
+            "*按页面上数值的大小关系去点击文字",
+            "*把页面上的文字替换成别的文字",
+            "*暂停正在运行的脚本",
+            "*停止正在运行的脚本",
+            "*新建一个窗口并在里面执行脚本",
+            "*单纯等待一段时间后继续",
+            "*网页后退一页",
+            "*网页前进一页",
+            "*按图片位置点击页面（适合图片按钮）",
+            "*写一段脚本说明，仅作备注用",
+            "*执行到这一步时发一条通知栏提醒",
+            "*打开或关闭指定序号的脚本",
+            "*把脚本的限制次数清零",
+            "*在页面里执行一段 JavaScript（可用 AB.xxx 接口）",
+            "*在设定的最短/最长毫秒之间随机等一会儿",
+            "*关掉当前这个窗口，切到剩下的窗口",
+            "*把一段文字放进系统剪贴板"
+    };
+
+    public static String infoOf(String type) {
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equals(type)) return INFOS[i];
+        return "";
+    }
+
+    /** 档位：0=简易 1=普通 2=高级（与原版「简易/普通/高级」对应） */
+    public static final String[] LEVELS = { "简易", "普通", "高级" };
+
+    public static String levelLabel(int lv) {
+        if (lv < 0 || lv >= LEVELS.length) lv = 1;
+        return LEVELS[lv];
+    }
+
+    public static String labelOf(String type) {
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equals(type)) return TYPE_LABELS[i];
+        if (type != null) {
+            String v = type.trim();
+            if (v.length() > 0) return "未识别（" + v + "）";
+        }
+        return "未识别";
+    }
+
+    public static boolean isKnownType(String t) {
+        if (t == null) return false;
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equals(t)) return true;
+        return false;
+    }
+
+    /** 把别人脚本里的类型写法（英文别名 / 中文标签）归一到本 App 的类型 key */
+    public static String normalizeType(String raw) {
+        if (raw == null) return "";
+        String t = raw.trim();
+        if (t.length() == 0) return "";
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equalsIgnoreCase(t)) return TYPES[i];
+        for (int i = 0; i < TYPE_LABELS.length; i++) if (TYPE_LABELS[i].equals(t)) return TYPES[i];
+        String a = aliasOf(t.toLowerCase());
+        if (a != null) return a;
+        String uniq = null;
+        for (int i = 0; i < TYPE_LABELS.length; i++) {
+            if (t.length() >= 2 && TYPE_LABELS[i].contains(t)) {
+                if (uniq != null) return t;
+                uniq = TYPES[i];
+            }
+        }
+        return uniq == null ? t : uniq;
+    }
+
+    private static String aliasOf(String l) {
+        if (l.equals("click") || l.equals("tap") || l.equals("clicktext") || l.equals("点击")) return T_CLICK_TEXT;
+        if (l.equals("submit") || l.equals("input") || l.equals("输入")) return T_SUBMIT;
+        if (l.equals("reload") || l.equals("refresh") || l.equals("刷新")) return T_RELOAD;
+        if (l.equals("goto") || l.equals("url") || l.equals("open") || l.equals("进入网址")) return T_GOTO;
+        if (l.equals("sleep") || l.equals("delay") || l.equals("wait") || l.equals("延时")) return T_SLEEP;
+        if (l.equals("rand_sleep") || l.equals("random") || l.equals("随机延时")) return T_RAND_SLEEP;
+        if (l.equals("back") || l.equals("后退")) return T_BACK;
+        if (l.equals("forward") || l.equals("前进")) return T_FORWARD;
+        if (l.equals("js") || l.equals("javascript") || l.equals("script")) return T_JS;
+        if (l.equals("stop") || l.equals("停止")) return T_STOP;
+        if (l.equals("pause") || l.equals("暂停")) return T_PAUSE;
+        if (l.equals("notice") || l.equals("notify") || l.equals("通知")) return T_NOTICE;
+        if (l.equals("clip") || l.equals("copy") || l.equals("复制")) return T_CLIP;
+        if (l.equals("click_image") || l.equals("image") || l.equals("点击图片")) return T_CLICK_IMAGE;
+        if (l.equals("new_window") || l.equals("newwindow") || l.equals("新建窗口")) return T_NEW_WINDOW;
+        if (l.equals("close_win") || l.equals("close") || l.equals("关闭窗口")) return T_CLOSE_WIN;
+        if (l.equals("run_local") || l.equals("run_script") || l.equals("执行本地脚本集")) return T_RUN_LOCAL;
+        if (l.equals("change_script") || l.equals("脚本替换")) return T_CHANGE_SCRIPT;
+        if (l.equals("run_plugin") || l.equals("plugin") || l.equals("执行插件")) return T_RUN_PLUGIN;
+        if (l.equals("script_info") || l.equals("info") || l.equals("说明")) return T_SCRIPT_INFO;
+        if (l.equals("captcha") || l.equals("验证码")) return T_CAPTCHA;
+        if (l.equals("text_replace") || l.equals("replace") || l.equals("文字替换")) return T_TEXT_REPLACE;
+        if (l.equals("control") || l.equals("控制")) return T_CONTROL;
+        if (l.equals("reset_limit") || l.equals("重置")) return T_RESET_LIMIT;
+        if (l.equals("logic_text")) return T_LOGIC_TEXT;
+        if (l.equals("logic_time")) return T_LOGIC_TIME;
+        if (l.equals("logic_num")) return T_LOGIC_NUM;
+        if (l.equals("compare_num")) return T_COMPARE_NUM;
+        if (l.equals("wait_text")) return T_WAIT_TEXT;
+        return null;
+    }
+
+    /** 把外来脚本步骤补齐成 App 认的字段结构 */
+    public static void normalizeStep(JSONObject s) {
+        try {
+            String t = s.optString("type", "");
+            if (t.length() == 0) t = s.optString("t", "");
+            if (t.length() == 0) t = s.optString("类型", "");
+            s.put("type", normalizeType(t));
+
+            if (s.optString("param", "").length() == 0) {
+                String alt = s.optString("text", "");
+                if (alt.length() == 0) alt = s.optString("word", "");
+                if (alt.length() == 0) alt = s.optString("value", "");
+                if (alt.length() == 0) alt = s.optString("参数", "");
+                if (alt.length() > 0) s.put("param", alt);
+            }
+            if (!s.has("index")) s.put("index", s.optInt("idx", s.optInt("序号", 0)));
+            /* exact 可能是 true / "true" / "1" / "是"，老脚本和手写脚本里都有，统一按布尔解析 */
+            boolean ex = s.optBoolean("exact", false) || s.optBoolean("exactly", false) || s.optBoolean("精确", false);
+            String exs = s.optString("exact", "").trim().toLowerCase();
+            if (exs.equals("1") || exs.equals("true") || exs.equals("是") || exs.equals("完全匹配")) ex = true;
+            s.put("exact", ex);
+            /* 关键：编辑器里点的是 text_clicked，执行引擎读 param。
+               外部 .zds 只有 text_clicked 时 param 为空，JS 收到空文字会退化成“点页面第一个可点元素”，
+               页面根本没有目标文字也返回成功——这里必须补齐 */
+            if (T_CLICK_TEXT.equals(s.optString("type")) || T_COMPARE_NUM.equals(s.optString("type"))) {
+                if (s.optString("param", "").length() == 0) {
+                    String tc = s.optString("text_clicked", "");
+                    if (tc.length() > 0) s.put("param", tc);
+                }
+                if (s.optString("before", "").length() == 0) s.put("before", s.optString("text_behind", ""));
+                if (s.optString("after", "").length() == 0) s.put("after", s.optString("text_before", ""));
+                if (s.optString("wait", "").length() == 0) s.put("wait", s.optString("text_appear", ""));
+                if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
+            }
+            if (T_SUBMIT.equals(s.optString("type"))) {
+                if (s.optString("param", "").length() == 0) s.put("param", s.optString("inputlist", ""));
+                if (s.optString("btn", "").length() == 0) s.put("btn", s.optString("but_str", ""));
+                if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
+            }
+            if (!s.has("delay")) s.put("delay", s.optInt("delay", s.optInt("延时", 0)));
+            if (!s.has("before")) s.put("before", s.optString("前置", ""));
+            if (!s.has("after")) s.put("after", s.optString("后置", ""));
+            if (!s.has("level")) s.put("level", 1);
+            if (!s.has("wait")) s.put("wait", "");
+        } catch (Exception ignored) { }
+    }
+
+    public static String hintOf(String type) {
+        return infoOf(type);
+    }
+
+    public static int indexOfType(String type) {
+        for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equals(type)) return i;
+        return 0;
+    }
+
+    private static SharedPreferences sp(Context c) {
+        return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    public static JSONObject load(Context c) {
+        String raw = sp(c).getString("data", "");
+        JSONObject o = null;
+        if (raw != null && raw.length() > 0) {
+            try {
+                o = new JSONObject(raw);
+                if (o.optJSONArray("steps") == null) o.put("steps", new JSONArray());
+                if (o.optInt("delay", 0) <= 0) o.put("delay", 1500);
+                if (o.optInt("loop", -1) < 0) o.put("loop", 1);
+                JSONArray st = o.optJSONArray("steps");
+                if (st != null && st.length() > 0) return o;
+            } catch (Exception ignored) {
+            }
+        }
+        // 主数据为空时，回退到上一份非空备份，避免列表被意外清成 0
+        String bak = sp(c).getString("data_bak", "");
+        if (bak != null && bak.length() > 0) {
+            try {
+                JSONObject b = new JSONObject(bak);
+                JSONArray bst = b.optJSONArray("steps");
+                if (bst != null && bst.length() > 0) {
+                    if (b.optInt("delay", 0) <= 0) b.put("delay", 1500);
+                    if (b.optInt("loop", -1) < 0) b.put("loop", 1);
+                    save(c, b);
+                    return b;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (o != null) return o;
+        JSONObject empty = new JSONObject();
+        try {
+            empty.put("delay", 1500);
+            empty.put("loop", 1);
+            empty.put("steps", new JSONArray());
+        } catch (Exception ignored) {
+        }
+        return empty;
+    }
+
+    public static void save(Context c, JSONObject data) {
+        String json = data.toString();
+        SharedPreferences.Editor ed = sp(c).edit();
+        ed.putString("data", json);
+        try {
+            JSONArray st = data.optJSONArray("steps");
+            if (st != null && st.length() > 0) ed.putString("data_bak", json);
+        } catch (Exception ignored) { }
+        ed.commit();
+    }
+
+    public static JSONObject newStep(String type) {
+        JSONObject s = new JSONObject();
+        try {
+            s.put("type", type);
+            s.put("param", "");
+            s.put("exact", false);
+            s.put("index", 0);
+            s.put("before", "");
+            s.put("after", "");
+            s.put("delay", 0);
+            s.put("level", 1);
+            s.put("wait", "");
+        } catch (Exception ignored) {
+        }
+        return s;
+    }
+
+    /** 列表副标题，例如「完全匹配点击 是 · 第2个 · 出现「结果」 · 延迟 1500毫秒」 */
+    public static String subLabel(JSONObject s, int globalDelay) {
+        StringBuilder sb = new StringBuilder();
+        if (s.optBoolean("disabled", false)) sb.append("【已禁用】");
+        String type = s.optString("type");
+        String wait = s.optString("wait", "");
+        if (T_CLICK_TEXT.equals(type)) {
+            String clicked = s.optString("text_clicked", s.optString("param", ""));
+            sb.append("点击「").append(clicked).append("」");
+            sb.append(" · 完全匹配 ").append(s.optBoolean("exact") ? "是" : "否");
+            int idx = s.optInt("index", 0);
+            if (idx > 0) sb.append(" · 第").append(idx).append("个");
+            else if (idx < 0) sb.append(" · 倒数第").append(-idx).append("个");
+            if (wait.length() > 0) sb.append(" · 等「").append(wait).append("」");
+            String before = s.optString("before", "");
+            String after = s.optString("after", "");
+            if (before.length() > 0) sb.append(" · 在「").append(before).append("」之后");
+            if (after.length() > 0) sb.append(" · 在「").append(after).append("」之前");
+        } else if (T_CLICK_IMAGE.equals(type)) {
+            int idx = s.optInt("index", 0);
+            sb.append("第").append(idx <= 0 ? 1 : idx).append("张图");
+        } else if (T_SUBMIT.equals(type)) {
+            String inp = s.optString("inputlist", s.optString("param", ""));
+            int idx = s.optInt("index", 0);
+            int n = inp.split("\n").length;
+            sb.append(n > 1 ? (n + "个输入框") : "输入框");
+            sb.append("「").append(inp.split("\n")[0]).append("」");
+            if (idx > 0) sb.append(" · 从第").append(idx).append("个开始");
+            String btn = s.optString("but_str", s.optString("btn", ""));
+            if (btn.length() > 0) sb.append(" · 按钮「").append(btn).append("」");
+            String before = s.optString("before", "");
+            String after = s.optString("after", "");
+            if (before.length() > 0) sb.append(" · 在「").append(before).append("」之后");
+            if (after.length() > 0) sb.append(" · 在「").append(after).append("」之前");
+        } else if (T_SLEEP.equals(type)) {
+            sb.append("等待 ").append(s.optInt("delay", 0) > 0 ? s.optInt("delay", 0) : s.optString("param", "0")).append(" 毫秒");
+        }
+        int d = s.optInt("delay", 0);
+        if (sb.length() > 0) sb.append(" · ");
+        sb.append("延迟 ").append(d > 0 ? d : globalDelay).append("毫秒");
+        int rep = s.optInt("repeat", 0);
+        if (rep > 1) sb.append(" · 重复 ").append(rep).append(" 次");
+        int lim = s.optInt("limit", 0);
+        if (lim > 0) sb.append(" · 限 ").append(lim).append(" 次");
+        return sb.toString();
+    }
+
+    /** 按原版「自动浏览器」的写法导出：首行全局变量 + 一行一个中文 JSON（别人拿去能直接用） */
+    public static String toOriginalText(JSONObject data) {
+        StringBuilder sb = new StringBuilder();
+        JSONObject head = new JSONObject();
+        try {
+            head.put("脚本类型", "全局变量");
+            head.put("执行延迟", data.optInt("delay", 2000));
+            head.put("时间单位", "毫秒");
+            head.put("循环次数", data.optInt("loop", 3));
+        } catch (Exception ignored) { }
+        sb.append(head.toString()).append("\n");
+        JSONArray arr = data.optJSONArray("steps");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject one = arr.optJSONObject(i);
+                if (one == null) continue;
+                try {
+                    sb.append(stepToOriginal(one).toString()).append("\n");
+                } catch (Exception ignored) { }
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 单个步骤 → 原版那一行中文 JSON */
+    public static JSONObject stepToOriginal(JSONObject s) {
+        JSONObject o = new JSONObject();
+        String type = s.optString("type", T_CLICK_TEXT);
+        String label = labelOf(type);
+        try {
+            if (label.indexOf("未识别") == 0) label = TYPE_LABELS[0];
+            o.put("脚本类型", label);
+
+            int idx = s.optInt("index", 0);
+            if (idx != 0) o.put("多个筛选", idx);
+            if (s.optBoolean("exact", false)) o.put("是否精确", true);
+            int dly = s.optInt("delay", 0);
+            if (dly > 0 && !T_SLEEP.equals(type)) o.put("单独延迟", dly);
+            int repX = s.optInt("repeat", 0);
+            if (repX > 1) o.put("重复次数", repX);
+            int limX = s.optInt("limit", 0);
+            if (limX > 0) o.put("限制次数", limX);
+
+            if (T_CLICK_TEXT.equals(type)) {
+                o.put("点击文字", s.optString("text_clicked", s.optString("param", "")));
+            } else if (T_SUBMIT.equals(type)) {
+                String list = s.optString("inputlist", s.optString("param", ""));
+                String[] vals = list.split("\n");
+                for (int k = 0; k < vals.length && k < 9; k++) {
+                    o.put("输入框" + (k + 1), vals[k]);
+                }
+                String btn = s.optString("but_str", s.optString("btn", ""));
+                if (btn.length() > 0) o.put("按钮文字", btn);
+            } else if (T_GOTO.equals(type)) {
+                o.put("网址", s.optString("param", ""));
+            } else if (T_SLEEP.equals(type)) {
+                int ms = dly > 0 ? dly : 0;
+                if (ms == 0) {
+                    try { ms = Integer.parseInt(s.optString("param", "0").trim()); } catch (Exception ignored) { }
+                }
+                o.put("延时", ms);
+            } else if (T_NEW_WINDOW.equals(type)) {
+                o.put("网址", s.optString("enter_site", s.optString("param", "")));
+                o.put("窗口名称", s.optString("window_name", ""));
+            } else if (T_RUN_LOCAL.equals(type) || T_CHANGE_SCRIPT.equals(type)) {
+                o.put("脚本名称", s.optString("script_name", s.optString("param", "")));
+            } else if (T_RUN_PLUGIN.equals(type)) {
+                o.put("插件名", s.optString("plugin", s.optString("param", "")));
+            } else if (T_JS.equals(type)) {
+                o.put("代码", s.optString("code", s.optString("param", "")));
+            } else if (T_NOTICE.equals(type) || T_CLIP.equals(type)) {
+                o.put("内容", s.optString("content", s.optString("param", "")));
+            } else if (T_SCRIPT_INFO.equals(type)) {
+                o.put("说明", s.optString("info", s.optString("param", "")));
+            } else if (T_TEXT_REPLACE.equals(type)) {
+                o.put("原文字", s.optString("old_text", ""));
+                o.put("新文字", s.optString("change_to", ""));
+            } else if (T_RAND_SLEEP.equals(type)) {
+                o.put("最短", s.optInt("min_ms", 500));
+                o.put("最长", s.optInt("max_ms", 3000));
+            } else {
+                String pv = s.optString("param", "");
+                if (pv.length() > 0) o.put("参数", pv);
+            }
+
+            String w = s.optString("wait", "");
+            if (w.length() > 0) o.put("出现文字", w);
+            String bf = s.optString("before", "");
+            if (bf.length() > 0) o.put("前置文", bf);
+            String af = s.optString("after", "");
+            if (af.length() > 0) o.put("后置文", af);
+        } catch (Exception ignored) { }
+        return o;
+    }
+}

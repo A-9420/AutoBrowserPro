@@ -1,0 +1,68 @@
+html, body, div, span, applet, object, iframe, h1, h2, h3, h4, h5, h6, p, blockquote, pre, a, abbr, acronym, address, big, cite, code, del, dfn, em, font, img, ins, kbd, q, s, samp, small, strike, strong, sub, sup, tt, var, dd, dl, dt, li, ol, ul, fieldset, form, label, legend, table, caption, tbody, tfoot, thead, tr, th, td, button, input, textarea {margin:0;padding:0;border:0;outline:0;font-size:100%;}
+article,aside,details,figcaption,figure,footer,header,hgroup,menu,nav,section {display:block;}
+h1, h2, h3, h4, h5, h6 {font-weight:normal;}
+img {border:none;}
+table {border-collapse:collapse;border-spacing:0;}
+q:before, q:after, blockquote:before, blockquote:after {content: "";}
+ol, ul {list-style:none;}
+input, textarea {border:none;}
+h1,h2,h3,h4,h5,h6 {font-weight:normal;}
+a {text-decoration:none; color:#515151;}
+body, html {width:100%; height:100%; font-size:14px; background:#e3e3e3;}
+
+#header, .logo a, .list h3, .news-list ul li, .num {background-image:url(./css_imgs/zdllqv3.duapp.com/app/css/imgs/sprite.png); background-repeat:no-repeat;}
+@media only screen and (-webkit-min-device-pixel-ratio: 2), 
+only screen and (min-device-pixel-ratio: 2) {
+    #header, .logo a, .list h3, .news-list ul li, .num {background-image:url(./css_imgs/zdllqv3.duapp.com/app/css/imgs/sprite@2x.png); background-repeat:no-repeat; background-size:310px 420px;}
+}
+
+#header {background-color:#383838; height:75px; background-position:0 0;}
+.logo {float:left; width:50px; height:50px; margin:13px 0 0 10px;}
+.logo a {display:block; width:50px; height:50px; background-position:-1px -362px; text-indent:-9999em;}
+.menu {margin-left:70px; background:url(./css_imgs/zdllqv3.duapp.com/app/css/imgs/line.png) center center no-repeat; overflow:hidden;}
+.menu li {width:50%; float:left; line-height:37px; text-align:center; position:relative;}
+.menu li span {position:absolute; top:11px; right:0; width:1px; height:15px; background:#ecf0ff; overflow:hidden;}
+.menu a {color:#ecf0ff; display:block;}
+#body {padding:10px;}
+.url-list {border:1px solid #919ead; border-radius:4px; background:#f4f4f4; overflow:hidden; margin-bottom:10px;}
+.url-list li {float:left; width:33.33%; height:36px; line-height:36px;}
+.url-list li a {display:block; border-right:1px solid #919ead; border-bottom:1px solid #919ead; line-height:36px; padding-left:34px; color:#515151; font-weight:bold; font-size:13px;display:block;}
+.icon-baidu {background-position:5px -27px;}
+.icon-weibo {background-position:5px -59px;}
+.icon-taobao {background-position:5px 5px;}
+.icon-tencent {background-position:5px -89px;}
+.icon-douban {background-position:5px -121px;}
+.icon-qzone {background-position:5px -153px;}
+.icon-58 {background-position:5px -184px;}
+.icon-163 {background-position:5px -246px;}
+.icon-fenghuang {background-position:5px -309px;}
+.icon-youku {background-position:5px -278px;}
+.icon-amazon {background-position:5px -215px;}
+.nor a {border-right:none!important;}
+.nob a {border-bottom:none!important;}
+.list {border:1px solid #919ead; border-radius:4px; background:#f4f4f4; margin-bottom:10px;}
+.list h3 {line-height:36px;padding:0 10px 0 10px; border-bottom:1px solid #919ead; color:#515151;}
+.list h3 a {float:right;display:block;}
+.news-topic {padding:10px; border-bottom:1px solid #919ead;}
+.topic {width:100%; position:relative;}
+.topic img {width:100%; display:block;}
+.topic span {position:absolute; bottom:0; left:0; width:100%; line-height:30px; background:rgba(0,0,0,0.5); color:white; text-align:center; display:block; font-size:12px;}
+.news-list h3 {background-position:3px -184px;}
+.news-list ul li {border-bottom:1px solid #d6dadf; padding:10px 10px 10px 10px; background-position:-70px -346px;}
+.news-list ul li:last-child {border:none;}
+.site-list h3 {background-position:3px -220px;}
+.site-list ul li, .other-list li {padding:10px; border-bottom:1px solid #d6dadf; overflow:hidden;}
+.site-list ul li:last-child, .other-list li:last-child {border:none;}
+.site-list ul li h4, .other-list li h4 {width:0%; float:left; position:relative;}
+.site-list ul li h4 i, .other-list li i {width:1px; height:15px; display:block; background:#919ead; overflow:hidden; position:absolute; top:1px; right:0;}
+.site-list ul li h4 a, .other-list li h4 a {padding-left:5px; color:#443788;}
+.other-list li h4 a {color:#dd0043;}
+.site-list ul li span, .other-list li span {width:100%; float:right;}
+.site-list ul li span a, .other-list li span a {padding-left:2%; display:block; width:23%; float:left;}
+
+#footer {text-align:center; padding:0 0 10px 0; position:relative; color:#515151; line-height:30px;}
+#footer button {position:absolute; top:0; border-radius:3px; background:#004678; color:white; padding:5px 12px;}
+.foot-app {left:10px;}
+.foot-back {right:10px;}
+
+.ui-loader, .ui-btn-inner {display:none;}
