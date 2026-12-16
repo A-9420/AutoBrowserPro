@@ -1,0 +1,13 @@
+diff --git a/build.sh b/build.sh
+index fed258b..e641b00 100755
+--- a/build.sh
++++ b/build.sh
+@@ -8,7 +8,7 @@ BT="$TC/build-tools"
+ AJ="$TC/platform/android.jar"
+ JDK="$TC/jdk17/bin"
+ KS="$TC/debug.keystore"
+-OUT="build/AutoBrowserPro-4.14.78.apk"
++OUT="build/AutoBrowserPro-4.14.79.apk"
+ 
+ rm -rf build/res build/gen build/classes build/dex build/base.apk build/aligned.apk
+ mkdir -p build/res build/gen build/classes build/dex
