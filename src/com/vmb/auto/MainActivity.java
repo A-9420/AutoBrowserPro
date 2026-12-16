@@ -410,6 +410,14 @@ public class MainActivity extends Activity {
     private final java.util.ArrayList<String> tabUas = new java.util.ArrayList<String>();
     /** 新窗口自动分配标识时的轮转游标，保证连续新建不重复 */
     private int uaWinSeq = 0;
+    /** 本窗标识是否锁定：锁定后不参与自动重排，仍占用唯一性判断 */
+    private final java.util.ArrayList<Boolean> tabUaLock = new java.util.ArrayList<Boolean>();
+    /** 新窗标识分配策略：0=轮转，1=随机，2=指定族群（族内仍不重复） */
+    private static final int UA_POLICY_ROTATE = 0;
+    private static final int UA_POLICY_RANDOM = 1;
+    private static final int UA_POLICY_FAMILY = 2;
+    private static final String[] UA_FAMILIES = { "自动", "UC", "夸克", "百度", "QQ", "微信",
+            "Chrome", "Firefox", "Safari", "华为", "小米", "三星" };
     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
     private final java.util.ArrayList<Boolean> tabLoading = new java.util.ArrayList<Boolean>();
     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
@@ -1269,6 +1277,31 @@ public class MainActivity extends Activity {
             { "Windows 10 · Chrome 140", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" },
             { "Linux · Firefox 135", "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0" },
             { "ChromeOS · Chrome 130", "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36" },
+            /* ---- 4.14.84 再扩充：补齐主流系统浏览器 / 厂商浏览器 / 常用 App ---- */
+            { "Android · Chrome 140", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" },
+            { "Android · Edge 141", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36 EdgA/141.0.3320.96" },
+            { "Android · Firefox 136", "Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0" },
+            { "Android · 三星 Internet 27", "Mozilla/5.0 (Linux; Android 15; SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/130.0.0.0 Mobile Safari/537.36" },
+            { "Android · Brave 1.76", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Brave/1.76" },
+            { "Android · Vivaldi 7.1", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Vivaldi/7.1" },
+            { "Android · Opera 91", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 OPR/91.0.0.0" },
+            { "华为浏览器 16（安卓）", "Mozilla/5.0 (Linux; Android 15; ALN-AL00; HMSCore 6.15.0.302) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.5735.196 HuaweiBrowser/16.0.1.300 Mobile Safari/537.36" },
+            { "小米浏览器 19", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; 24129PN74C Build/AQ3A.240812.002) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.4896.127 Mobile Safari/537.36 XiaoMi/MiuiBrowser/19.1.240812" },
+            { "OPPO 浏览器 46（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PJH110 Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 HeyTapBrowser/46.1.0.1" },
+            { "vivo 浏览器 26（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; V2405A Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 VivoBrowser/26.0.0.1" },
+            { "荣耀浏览器 15（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; BVL-AN20 Build/HONORBVL-AN20) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 HonorBrowser/15.0.1.352" },
+            { "百度极速版 21（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PJD110) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 T7/21.3.0.10 Mobile Safari/537.36" },
+            { "UC 浏览器 18（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-CN; PJD110) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 UCBrowser/18.0.1.1310 Mobile Safari/537.36" },
+            { "夸克浏览器 10（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; 24129PN74C) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Quark/10.0.1.320 Mobile Safari/537.36" },
+            { "QQ 浏览器 16（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; V2405A) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 MQQBrowser/16.1 Mobile Safari/537.36" },
+            { "搜狗浏览器 17（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PTP-AN00) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 SogouMobileBrowser/17.0.0.210 Mobile Safari/537.36" },
+            { "360 浏览器 13（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 360 Aphone Browser (13.0.1.1200)" },
+            { "微信 8.0.55（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 XWEB/1220089 MMWEBSDK/20241205 MMWEBID/4512 MicroMessenger/8.0.55.2680(0x2800373B) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64" },
+            { "QQ 9.1.5（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 V1_AND_SQ_9.1.5_5124_YYB_D QQ/9.1.5.25175 NetType/WIFI WebP/0.3.0" },
+            { "抖音 33（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 BytedanceWebview/d8a21c6 aweme_330000 JsSdk/1.0 NetType/WIFI" },
+            { "快手 13（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 kwai-android/13.0.0.0" },
+            { "小红书 9.1（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 XHS/9.1.0 NetType/WIFI" },
+            { "支付宝 10.7（安卓）", "Mozilla/5.0 (Linux; Android 15; PJD110 Build/UKQ1.231003.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 AliApp(AP/10.7.0) AlipayDefined NetType/WIFI" },
     };
 
     private String uaModeName() {
@@ -4248,6 +4281,7 @@ public class MainActivity extends Activity {
                 tabUrls.remove(tabCur);
                 tabTitles.remove(tabCur);
                 if (tabCur < tabUas.size()) tabUas.remove(tabCur);
+                if (tabCur < tabUaLock.size()) tabUaLock.remove(tabCur);
                 if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
                 logMsg("（关闭当前窗口）剩 " + tabUrls.size() + " 个");
                 activateTab(tabCur, tabUrls.get(tabCur));
@@ -4272,6 +4306,9 @@ public class MainActivity extends Activity {
             tabUrls.add(u);
             String wn = s.optString("window_name", "").trim();
             tabTitles.add(wn.length() > 0 ? wn : "新窗口");
+            tabUas.add(nextUniqueUa());
+            tabUaLock.add(Boolean.FALSE);
+            tabLoading.add(Boolean.TRUE);
             tabCur = tabUrls.size() - 1;
             ensureWinSlots();
             activateTab(tabCur, u);
@@ -5480,6 +5517,7 @@ public class MainActivity extends Activity {
                 tabUrls.remove(tabCur);
                 tabTitles.remove(tabCur);
                 if (tabCur < tabUas.size()) tabUas.remove(tabCur);
+                if (tabCur < tabUaLock.size()) tabUaLock.remove(tabCur);
                 if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
                 activateTab(tabCur, tabUrls.get(tabCur));
             } else finishRun("已关闭最后一个窗口，脚本结束");
@@ -6618,6 +6656,7 @@ public class MainActivity extends Activity {
             { "找可用地址", "按域名解析找出还能打开的地址", "findlive", "act", "工具" },
             { "修改首页文件", "改首页的按钮与链接，存盘立即生效", "homeeditor", "act", "工具" },
             { "规则设置", "脚本生效范围与替换规则", "rules", "act", "工具" },
+            { "多窗口标识", "自动分配策略、标识库与不重复检查", "uacenter", "act", "工具" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
             { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
@@ -6874,6 +6913,7 @@ public class MainActivity extends Activity {
         if ("rules".equals(key)) { closeSettings(); showUserScripts(); return; }
         if ("trans_page".equals(key)) { closeSettings(); translatePage(false); return; }
         if ("ua".equals(key)) uaDialog();
+        else if ("uacenter".equals(key)) { closeSettings(); uaCenterDialog(); }
         else if ("clear".equals(key)) {
             try {
                 web.clearCache(true);
@@ -7015,6 +7055,7 @@ public class MainActivity extends Activity {
         java.util.ArrayList<String> ts = new java.util.ArrayList<String>();
         java.util.ArrayList<Boolean> ls = new java.util.ArrayList<Boolean>();
         java.util.ArrayList<String> as = new java.util.ArrayList<String>();
+        java.util.ArrayList<Boolean> lk = new java.util.ArrayList<Boolean>();
         ensureUaSlots();
         for (Integer o : ord) {
             int i = o.intValue();
@@ -7022,11 +7063,13 @@ public class MainActivity extends Activity {
             ts.add(i < tabTitles.size() ? tabTitles.get(i) : "");
             ls.add(Boolean.valueOf(i < tabLoading.size() ? tabLoading.get(i).booleanValue() : false));
             as.add(i < tabUas.size() ? tabUas.get(i) : "");
+            lk.add(Boolean.valueOf(uaLocked(i)));
         }
         tabUrls.clear(); tabUrls.addAll(us);
         tabTitles.clear(); tabTitles.addAll(ts);
         tabLoading.clear(); tabLoading.addAll(ls);
         tabUas.clear(); tabUas.addAll(as);
+        tabUaLock.clear(); tabUaLock.addAll(lk);
         tabCur = 0;
         if (cur != null) { for (int k = 0; k < tabUrls.size(); k++) if (cur.equals(tabUrls.get(k))) { tabCur = k; break; } }
         updateWinBadge();
@@ -7061,6 +7104,18 @@ public class MainActivity extends Activity {
         tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
 
+        TextView tag = new TextView(this);
+        tag.setText(uaShortLabel(i));
+        tag.setTextSize(8.5f);
+        tag.setTextColor(hasOwnUa(i) ? 0xFF9CC0FF : 0xFF8A94A2);
+        tag.setGravity(Gravity.CENTER);
+        tag.setSingleLine(true);
+        tag.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tag.setPadding(dp(4), 0, dp(4), 0);
+        tag.setBackgroundDrawable(roundBox(hasOwnUa(i) ? 0x332F6BFF : 0x1FFFFFFF,
+                hasOwnUa(i) ? 0x665E8DFF : 0x22FFFFFF, dp(8)));
+        row.addView(tag, new LinearLayout.LayoutParams(-2, dp(18)));
+
         TextView st = new TextView(this);
         final boolean ld = isTabLoading(i);
         st.setText(ld ? "⟳" : "✓");
@@ -7083,6 +7138,7 @@ public class MainActivity extends Activity {
                 tabUrls.remove(idx);
                 tabTitles.remove(idx);
                 if (idx < tabUas.size()) tabUas.remove(idx);
+                if (idx < tabUaLock.size()) tabUaLock.remove(idx);
                 if (idx < tabLoading.size()) tabLoading.remove(idx);
                 // 原来只夹了一下上界：关掉当前窗口前面的窗口时下标不左移，会把「别的窗口」当当前
                 boolean closedCur = idx == was;
@@ -7178,6 +7234,25 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.END);
         box.addView(bar, new LinearLayout.LayoutParams(-1, dp(34)));
 
+        TextView lock = new TextView(this);
+        lock.setText(uaLocked(idx) ? "已锁定" : "锁定标识");
+        lock.setTextSize(11.5f);
+        lock.setTextColor(uaLocked(idx) ? 0xFF9FD8A4 : 0xFF9CC0FF);
+        lock.setGravity(Gravity.CENTER);
+        lock.setPadding(dp(10), 0, dp(10), 0);
+        bar.addView(lock, new LinearLayout.LayoutParams(-2, -1));
+        lock.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                ensureUaSlots();
+                boolean now = idx >= 0 && idx < tabUaLock.size() && tabUaLock.get(idx).booleanValue();
+                if (idx >= 0 && idx < tabUaLock.size()) tabUaLock.set(idx, Boolean.valueOf(!now));
+                lock.setText(!now ? "已锁定" : "锁定标识");
+                lock.setTextColor(!now ? 0xFF9FD8A4 : 0xFF9CC0FF);
+                Toast.makeText(MainActivity.this, !now ? "第 " + (idx + 1) + " 窗标识已锁定，不再自动换"
+                        : "第 " + (idx + 1) + " 窗标识已解锁", Toast.LENGTH_SHORT).show();
+            }
+        });
+
         TextView clear = new TextView(this);
         clear.setText("清除");
         clear.setTextSize(11.5f);
@@ -7194,7 +7269,7 @@ public class MainActivity extends Activity {
         save.setPadding(dp(10), 0, dp(10), 0);
         bar.addView(save, new LinearLayout.LayoutParams(-2, -1));
 
-        final Dialog d = popBelow(box, anchor, dp(238));
+        final Dialog d = popBelow(box, anchor, dp(266));
         clear.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (idx < tabTitles.size()) tabTitles.set(idx, "");
@@ -7262,7 +7337,7 @@ public class MainActivity extends Activity {
     }
 
     private void recordTab(String u) {
-        if (tabUrls.isEmpty()) { tabUrls.add(u); tabTitles.add(""); tabUas.add(""); tabCur = 0; }
+        if (tabUrls.isEmpty()) { tabUrls.add(u); tabTitles.add(""); tabUas.add(""); tabUaLock.add(Boolean.FALSE); tabCur = 0; }
         int i = Math.max(0, Math.min(tabUrls.size() - 1, tabCur));
         tabUrls.set(i, u);
         String t = web.getTitle();
@@ -7489,6 +7564,75 @@ public class MainActivity extends Activity {
     private void ensureUaSlots() {
         while (tabUas.size() < tabUrls.size()) tabUas.add("");
         while (tabUas.size() > tabUrls.size()) tabUas.remove(tabUas.size() - 1);
+        while (tabUaLock.size() < tabUrls.size()) tabUaLock.add(Boolean.FALSE);
+        while (tabUaLock.size() > tabUrls.size()) tabUaLock.remove(tabUaLock.size() - 1);
+    }
+
+    private boolean uaLocked(int idx) {
+        ensureUaSlots();
+        return idx >= 0 && idx < tabUaLock.size() && tabUaLock.get(idx).booleanValue();
+    }
+
+    private int uaPolicy() {
+        int p = getSharedPreferences("ab_ui", 0).getInt("ua_policy", UA_POLICY_ROTATE);
+        return p < 0 || p > 2 ? UA_POLICY_ROTATE : p;
+    }
+
+    private String uaFamily() {
+        String f = getSharedPreferences("ab_ui", 0).getString("ua_family", "自动");
+        return f == null || f.length() == 0 ? "自动" : f;
+    }
+
+    private void setUaPolicy(int p) {
+        getSharedPreferences("ab_ui", 0).edit().putInt("ua_policy", p).apply();
+    }
+
+    /** 标识池里真正能自动分配出去的条数（手机/平板/国内浏览器/常用 App） */
+    private int uaPoolCount() {
+        int n = 0;
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            if (UA_PRESETS[i][0] != null && UA_PRESETS[i][0].length() > 0
+                    && UA_PRESETS[i][1] != null && UA_PRESETS[i][1].length() > 0
+                    && isWindowUaPreset(UA_PRESETS[i][0])) n++;
+        }
+        return n;
+    }
+
+    /** 列表里给窗口显示一个短标识：优先匹配内置库名字，匹配不到按 UA 里的特征词判断 */
+    private String uaShortLabel(int idx) {
+        ensureUaSlots();
+        if (!hasOwnUa(idx)) return "全局";
+        String ua = tabUas.get(idx);
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            if (ua.equalsIgnoreCase(UA_PRESETS[i][1])) {
+                String n = UA_PRESETS[i][0].replace("（安卓）", "").replace("浏览器", "").replace("·", " ").trim();
+                return cut(n, 9);
+            }
+        }
+        String l = ua;
+        if (l.contains("UCBrowser")) return "UC";
+        if (l.contains("Quark")) return "夸克";
+        if (l.contains("MQQBrowser") || l.contains(" QQ/")) return "QQ";
+        if (l.contains("MicroMessenger") || l.contains("WeChat")) return "微信";
+        if (l.contains("baidubrowser") || l.contains("T7/") || l.contains("SearchCraft")) return "百度";
+        if (l.contains("SogouMobileBrowser")) return "搜狗";
+        if (l.contains("2345Browser")) return "2345";
+        if (l.contains("LieBaoFast")) return "猎豹";
+        if (l.contains("SamsungBrowser")) return "三星";
+        if (l.contains("HuaweiBrowser") || l.contains("HarmonyOS")) return "华为";
+        if (l.contains("MiuiBrowser")) return "小米";
+        if (l.contains("HeyTapBrowser")) return "OPPO";
+        if (l.contains("VivoBrowser")) return "vivo";
+        if (l.contains("HonorBrowser")) return "荣耀";
+        if (l.contains("aweme_")) return "抖音";
+        if (l.contains("XHS/")) return "小红书";
+        if (l.contains("Alipay")) return "支付宝";
+        if (l.contains("Firefox")) return "Firefox";
+        if (l.contains("Edg")) return "Edge";
+        if (l.contains("CriOS")) return "Chrome";
+        if (l.contains("iPhone") || l.contains("iPad")) return "Safari";
+        if (l.contains("Chrome/")) return "Chrome";
+        return "UA";
     }
 
     /** 第 idx 个窗口实际使用的 UA：本窗有值就用本窗，否则跟随全局 */
@@ -7556,6 +7700,59 @@ public class MainActivity extends Activity {
                 + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
     }
 
+    /** 造一个“指定族群”里不重复的 UA：品牌特征保留，机型/版本/补丁号逐窗变化 */
+    private String synthFamilyUa(String fam, java.util.HashSet<String> used) {
+        String[] models = { "Pixel 8", "SM-S921B", "V2241A", "PJD110", "24129PN74C", "ALN-AL00",
+                "PTP-AN00", "RMX5010", "CPH2583", "23127PN0CC", "M2407J9C", "XQ-CT72", "PGZ110",
+                "SM-F741B", "moto xt2403-1", "ZTE A2024", "TB320FC", "ASUS_AI2401_A", "M2481", "NX733J" };
+        int[] av = { 11, 12, 13, 14, 15, 16 };
+        int[] cv = { 118, 120, 124, 128, 130, 133, 136, 140, 142 };
+        for (int t = 0; t < 200000; t++) {
+            int n = uaWinSeq++;
+            String model = models[n % models.length];
+            int a = av[(n / models.length) % av.length];
+            int c = cv[(n / (models.length * av.length)) % cv.length];
+            int b = 100 + (n % 900);
+            String ua;
+            if ("Firefox".equals(fam)) {
+                int fv = 130 + (n % 12);
+                ua = "Mozilla/5.0 (Android " + a + "; Mobile; rv:" + fv + ".0) Gecko/" + fv
+                        + ".0 Firefox/" + fv + ".0";
+            } else if ("Safari".equals(fam)) {
+                int ios = 18;
+                int sub = 1 + (n % 7);
+                ua = "Mozilla/5.0 (iPhone; CPU iPhone OS " + ios + "_" + sub
+                        + " like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/" + ios
+                        + "." + sub + " Mobile/15E148 Safari/604.1";
+            } else {
+                String base = "Mozilla/5.0 (Linux; Android " + a + "; " + model
+                        + " Build/UQ1A.240205." + String.format("%03d", b)
+                        + ") AppleWebKit/537.36 (KHTML, like Gecko) ";
+                String tail;
+                if ("UC".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 UCBrowser/18.0."
+                        + (1 + n % 9) + "." + (1000 + n % 900) + " Mobile Safari/537.36";
+                else if ("夸克".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Quark/10.0."
+                        + (1 + n % 9) + "." + (300 + n % 700) + " Mobile Safari/537.36";
+                else if ("百度".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 T7/21.2."
+                        + (n % 40) + "." + (10 + n % 80) + " Mobile Safari/537.36";
+                else if ("QQ".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 MQQBrowser/16."
+                        + (1 + n % 9) + " Mobile Safari/537.36";
+                else if ("微信".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 MicroMessenger/8.0.5"
+                        + (n % 10) + ".2680(0x28002A3B) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN";
+                else if ("华为".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.5735.196 HuaweiBrowser/16.0."
+                        + (1 + n % 9) + "." + (300 + n % 200) + " Mobile Safari/537.36";
+                else if ("小米".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.4896.127 Mobile Safari/537.36 XiaoMi/MiuiBrowser/19.0."
+                        + (1 + n % 9) + "." + (100 + n % 900);
+                else if ("三星".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.0.0 Mobile Safari/537.36 SamsungBrowser/27."
+                        + (n % 10) + " Chrome/" + c + ".0.0.0";
+                else tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                ua = base + tail;
+            }
+            if (!used.contains(ua.toLowerCase())) return ua;
+        }
+        return synthUniqueUa(used);
+    }
+
     /** 给新窗口挑一个当前还没人用的标识；预设用完就生成不重复的新 UA，窗口再多也不撞 */
     private String nextUniqueUa() {
         ensureUaSlots();
@@ -7564,9 +7761,19 @@ public class MainActivity extends Activity {
             String u = tabUas.get(i);
             if (u != null && u.length() > 0) used.add(u.toLowerCase());
         }
+        int pol = uaPolicy();
+        String fam = uaFamily();
+        if (pol == UA_POLICY_FAMILY && fam.length() > 0 && !"自动".equals(fam)) {
+            String f = synthFamilyUa(fam, used);
+            if (f != null && f.length() > 0 && !used.contains(f.toLowerCase())) return f;
+        }
         int total = UA_PRESETS.length;
+        int start = uaWinSeq;
+        if (pol == UA_POLICY_RANDOM) {
+            try { start = new java.util.Random().nextInt(Math.max(1, total)); } catch (Throwable ignored) { }
+        }
         for (int step = 0; step < total; step++) {
-            int i = (uaWinSeq + step) % total;
+            int i = (start + step) % total;
             String name = UA_PRESETS[i][0];
             String ua = UA_PRESETS[i][1];
             if (!isWindowUaPreset(name) || ua == null || ua.length() == 0) continue;
@@ -7694,6 +7901,7 @@ public class MainActivity extends Activity {
             tabUrls.add(url == null || url.length() == 0 ? HOME : url);
             tabTitles.add(title == null ? "新窗口" : title);
             tabUas.add(nu);
+            tabUaLock.add(Boolean.FALSE);
             tabLoading.add(Boolean.TRUE);
             tabCur = tabUrls.size() - 1;
             ensureWinSlots();
@@ -7906,12 +8114,16 @@ public class MainActivity extends Activity {
                     .setPositiveButton("关闭其他", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int i) {
                             String keep = tabUrls.size() > 0 ? tabUrls.get(tabCur) : HOME;
+                            String keepUa = hasOwnUa(tabCur) ? tabUas.get(tabCur) : "";
+                            boolean keepLock = uaLocked(tabCur);
                             tabUrls.clear();
                             tabTitles.clear();
                             tabUas.clear();
+                            tabUaLock.clear();
                             tabUrls.add(keep);
                             tabTitles.add("窗口1");
-                            tabUas.add("");
+                            tabUas.add(keepUa);
+                            tabUaLock.add(Boolean.valueOf(keepLock));
                             tabCur = 0;
                             updateWinBadge();
                             Toast.makeText(MainActivity.this, "已关闭其他窗口，只剩当前这一个", Toast.LENGTH_SHORT).show();
@@ -7937,9 +8149,11 @@ public class MainActivity extends Activity {
                             tabUrls.clear();
                             tabTitles.clear();
                             tabUas.clear();
+                            tabUaLock.clear();
                             tabUrls.add(HOME);
                             tabTitles.add("新窗口");
                             tabUas.add("");
+                            tabUaLock.add(Boolean.FALSE);
                             tabCur = 0;
                             try { web.clearHistory(); } catch (Throwable ignored) { }
                             resetWindows(HOME);
@@ -7954,7 +8168,13 @@ public class MainActivity extends Activity {
             tabUrls.clear();
             tabTitles.clear();
             tabUas.clear();
-            for (String[] a : bm) { tabUrls.add(a[1]); tabTitles.add(a[0]); tabUas.add(""); }
+            tabUaLock.clear();
+            for (String[] a : bm) {
+                tabUrls.add(a[1]);
+                tabTitles.add(a[0]);
+                tabUas.add(nextUniqueUa());
+                tabUaLock.add(Boolean.FALSE);
+            }
             tabCur = 0;
             // 恢复时按最近使用时间排序：最常用的窗口排在最前（T057）
             for (String[] a : bm) touchTab(a[1], a[0]);
@@ -12798,6 +13018,16 @@ public class MainActivity extends Activity {
         ops.setOrientation(LinearLayout.HORIZONTAL);
         ops.setGravity(Gravity.CENTER_VERTICAL);
         ops.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView center = new TextView(this);
+        center.setText("标识中心");
+        center.setTextSize(13f);
+        center.setTextColor(0xFF9CC0FF);
+        center.setGravity(Gravity.CENTER);
+        center.setPadding(dp(8), dp(8), dp(8), dp(8));
+        center.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { try { dlg.dismiss(); } catch (Throwable ignored) { } uaCenterDialog(); }
+        });
+        ops.addView(center, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView custom = new TextView(this);
         custom.setText("自定义标识…");
         custom.setTextSize(13f);
@@ -12832,6 +13062,463 @@ public class MainActivity extends Activity {
         dlg.setCanceledOnTouchOutside(true);
         try { if (!isFinishing() && !isDestroyed()) dlg.show(); }
         catch (Throwable t) { logMsg("（标识）弹窗失败：" + t); }
+    }
+
+    /* ================= 标识中心：分配策略、标识库、全窗不重复检查 ================= */
+
+    private String uaPolicyName() {
+        int p = uaPolicy();
+        if (p == UA_POLICY_RANDOM) return "随机";
+        if (p == UA_POLICY_FAMILY) return "指定族群";
+        return "轮转";
+    }
+
+    private TextView uaPill(String text, boolean on) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(11.5f);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
+        t.setTextColor(on ? 0xFFFFFFFF : 0xFFC9D3DF);
+        t.setBackgroundDrawable(on ? roundBox(0xFF3D7BFF, 0xFF6FA8F5, dp(15))
+                : roundBox(0xFF232A33, 0xFF394250, dp(15)));
+        return t;
+    }
+
+    private int uaOwnCount() {
+        int n = 0;
+        ensureUaSlots();
+        for (int i = 0; i < tabUas.size(); i++) if (tabUas.get(i).length() > 0) n++;
+        return n;
+    }
+
+    private int uaDuplicateCount() {
+        ensureUaSlots();
+        int dup = 0;
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        for (int i = 0; i < tabUas.size(); i++) {
+            String u = tabUas.get(i);
+            if (u == null || u.length() == 0) continue;
+            if (!seen.add(u.toLowerCase())) dup++;
+        }
+        return dup;
+    }
+
+    /** 给所有空标识/重复标识的窗口补一个唯一标识；锁定的窗口不动 */
+    private void dedupeAllUa() {
+        ensureUaSlots();
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        int fixed = 0;
+        for (int i = 0; i < tabUrls.size(); i++) {
+            String u = tabUas.get(i);
+            boolean bad = u == null || u.length() == 0 || seen.contains(u.toLowerCase());
+            if (bad && !uaLocked(i)) {
+                String nu = nextUniqueUa();
+                tabUas.set(i, nu);
+                fixed++;
+                WebView vw = i < winWebs.size() ? winWebs.get(i) : null;
+                if (vw != null) {
+                    applyWinUa(i, vw);
+                    if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
+                }
+                u = nu;
+            }
+            if (u != null && u.length() > 0) seen.add(u.toLowerCase());
+        }
+        Toast.makeText(this, fixed > 0 ? "已补齐 " + fixed + " 个窗口的独立标识" : "所有窗口标识都已经不重复",
+                Toast.LENGTH_SHORT).show();
+        logMsg("（标识中心）补齐不重复：" + fixed + " 个");
+    }
+
+    private void uaCenterDialog() {
+        ensureUaSlots();
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int cw = Math.min(dm.widthPixels - dp(24), dp(460));
+        int ch = (int) (dm.heightPixels * 0.78f);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(16), dp(13), dp(16), dp(8));
+        TextView title = new TextView(this);
+        title.setText("标识中心");
+        title.setTextSize(15.5f);
+        title.setTextColor(0xFFFFFFFF);
+        try { title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
+        head.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("内置 " + UA_PRESETS.length + " 条 · 可自动分配 " + uaPoolCount() + " 条 · "
+                + tabUrls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）");
+        sub.setTextSize(10.5f);
+        sub.setTextColor(0xFF8FA3BF);
+        sub.setPadding(0, dp(3), 0, 0);
+        head.addView(sub);
+        card.addView(head);
+
+        View div0 = new View(this);
+        div0.setBackgroundColor(0xFF2A313B);
+        card.addView(div0, new LinearLayout.LayoutParams(-1, 1));
+
+        ScrollView sv = new ScrollView(this);
+        sv.setFadingEdgeLength(0);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(8), dp(14), dp(10));
+        sv.addView(body, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView ph = new TextView(this);
+        ph.setText("新窗口分配策略 · 当前：" + uaPolicyName() + (uaPolicy() == UA_POLICY_FAMILY ? "（" + uaFamily() + "）" : ""));
+        ph.setTextSize(11.5f);
+        ph.setTextColor(0xFF9CC0FF);
+        ph.setPadding(0, dp(2), 0, dp(6));
+        body.addView(ph);
+
+        LinearLayout prow = new LinearLayout(this);
+        prow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] pn = { "轮转", "随机", "指定族群" };
+        for (int p = 0; p < pn.length; p++) {
+            final int pp = p;
+            TextView pill = uaPill(pn[p], uaPolicy() == p);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            lp.rightMargin = dp(6);
+            pill.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    setUaPolicy(pp);
+                    Toast.makeText(MainActivity.this, "新窗口标识改为：" + pn[pp], Toast.LENGTH_SHORT).show();
+                    dlg.dismiss();
+                    uaCenterDialog();
+                }
+            });
+            prow.addView(pill, lp);
+        }
+        body.addView(prow);
+
+        TextView fh = new TextView(this);
+        fh.setText("指定族群（族内仍逐窗不重复）");
+        fh.setTextSize(10.5f);
+        fh.setTextColor(0xFF7C8695);
+        fh.setPadding(0, dp(10), 0, dp(5));
+        body.addView(fh);
+
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout frow = new LinearLayout(this);
+        frow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int fi = 0; fi < UA_FAMILIES.length; fi++) {
+            final String fam = UA_FAMILIES[fi];
+            TextView pill = uaPill(fam, fam.equals(uaFamily()) && uaPolicy() == UA_POLICY_FAMILY);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(6);
+            pill.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    getSharedPreferences("ab_ui", 0).edit().putString("ua_family", fam)
+                            .putInt("ua_policy", "自动".equals(fam) ? UA_POLICY_ROTATE : UA_POLICY_FAMILY).apply();
+                    Toast.makeText(MainActivity.this, "新窗口标识族群：" + fam, Toast.LENGTH_SHORT).show();
+                    dlg.dismiss();
+                    uaCenterDialog();
+                }
+            });
+            frow.addView(pill, lp);
+        }
+        hsv.addView(frow);
+        body.addView(hsv, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout ops = new LinearLayout(this);
+        ops.setOrientation(LinearLayout.HORIZONTAL);
+        ops.setPadding(0, dp(12), 0, dp(4));
+        TextView fix = new TextView(this);
+        fix.setText("补齐全部不重复");
+        fix.setTextSize(12f);
+        fix.setTextColor(0xFFFFFFFF);
+        fix.setGravity(Gravity.CENTER);
+        fix.setPadding(dp(8), dp(9), dp(8), dp(9));
+        fix.setBackgroundDrawable(roundBox(0xFF3D7BFF, 0xFF6FA8F5, dp(9)));
+        fix.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dedupeAllUa();
+                dlg.dismiss();
+                uaCenterDialog();
+            }
+        });
+        ops.addView(fix, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView lib = new TextView(this);
+        lib.setText("标识库");
+        lib.setTextSize(12f);
+        lib.setTextColor(0xFF9CC0FF);
+        lib.setGravity(Gravity.CENTER);
+        lib.setPadding(dp(8), dp(9), dp(8), dp(9));
+        lib.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF394250, dp(9)));
+        lib.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final String[] cats = { "全部", "浏览器", "手机系统", "应用内", "桌面端", "其他" };
+                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                        .setTitle("看哪一类标识？")
+                        .setItems(cats, new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface dd, int w) {
+                                dlg.dismiss();
+                                uaLibraryDialog("全部".equals(cats[w]) ? "" : cats[w]);
+                            }
+                        }).show();
+            }
+        });
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
+        llp.leftMargin = dp(8);
+        ops.addView(lib, llp);
+        body.addView(ops);
+
+        TextView wh = new TextView(this);
+        wh.setText("当前窗口 · 点一下换一个不重复标识");
+        wh.setTextSize(10.5f);
+        wh.setTextColor(0xFF9CC0FF);
+        wh.setPadding(0, dp(12), 0, dp(4));
+        body.addView(wh);
+
+        int shown = Math.min(tabUrls.size(), 40);
+        for (int i = 0; i < shown; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(7), dp(8), dp(7));
+            row.setBackgroundDrawable(roundBox(i == tabCur ? 0xFF2D4361 : 0xFF232A33,
+                    i == tabCur ? 0xFF5E8DFF : 0xFF394250, dp(9)));
+            TextView no = new TextView(this);
+            no.setText(String.valueOf(i + 1));
+            no.setTextSize(10.5f);
+            no.setTextColor(0xFFFFFFFF);
+            no.setGravity(Gravity.CENTER);
+            no.setBackgroundDrawable(roundBox(i == tabCur ? 0xFF3D7BFF : 0xFF4A5564, 0, dp(10)));
+            row.addView(no, new LinearLayout.LayoutParams(dp(22), dp(22)));
+            TextView name = new TextView(this);
+            name.setText(uaShortLabel(i) + (uaLocked(i) ? " · 已锁定" : ""));
+            name.setTextSize(11.5f);
+            name.setTextColor(i == tabCur ? 0xFFDCE9FF : 0xFFE6EBF2);
+            name.setSingleLine(true);
+            name.setPadding(dp(8), 0, dp(4), 0);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView go = new TextView(this);
+            go.setText("换 →");
+            go.setTextSize(10.5f);
+            go.setTextColor(0xFF9CC0FF);
+            row.addView(go, new LinearLayout.LayoutParams(-2, -2));
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (idx == tabCur && uaLocked(idx)) {
+                        Toast.makeText(MainActivity.this, "第 " + (idx + 1) + " 窗标识已锁定，先解锁再换", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    String nu = nextUniqueUa();
+                    tabUas.set(idx, nu);
+                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                    if (vw != null) {
+                        applyWinUa(idx, vw);
+                        if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
+                    }
+                    Toast.makeText(MainActivity.this, "第 " + (idx + 1) + " 窗已换成 " + cut(uaShortLabel(idx), 10), Toast.LENGTH_SHORT).show();
+                    dlg.dismiss();
+                    uaCenterDialog();
+                }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.bottomMargin = dp(4);
+            body.addView(row, rlp);
+        }
+        if (tabUrls.size() > shown) {
+            TextView more = new TextView(this);
+            more.setText("另有 " + (tabUrls.size() - shown) + " 个窗口，进多窗口列表逐个换");
+            more.setTextSize(10.5f);
+            more.setTextColor(0xFF7C8695);
+            more.setPadding(0, dp(2), 0, dp(4));
+            body.addView(more);
+        }
+
+        card.addView(sv, new LinearLayout.LayoutParams(-1, ch - dp(112)));
+
+        View div1 = new View(this);
+        div1.setBackgroundColor(0xFF2A313B);
+        card.addView(div1, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.END);
+        foot.setPadding(dp(12), dp(7), dp(12), dp(7));
+        TextView close = new TextView(this);
+        close.setText("关闭");
+        close.setTextSize(12.5f);
+        close.setTextColor(0xFFC9D3DF);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(20), dp(8), dp(20), dp(8));
+        close.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF394250, dp(15)));
+        close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
+        foot.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(foot);
+
+        dlg.setContentView(card, new LinearLayout.LayoutParams(cw, ch));
+        Window win = dlg.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(0));
+            WindowManager.LayoutParams lp = win.getAttributes();
+            lp.dimAmount = 0.45f;
+            win.setAttributes(lp);
+            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dlg.setCanceledOnTouchOutside(true);
+        try { if (!isFinishing() && !isDestroyed()) dlg.show(); }
+        catch (Throwable t) { logMsg("（标识中心）弹窗失败：" + t); }
+    }
+
+    /** 标识库里的一类：浏览器 / 手机系统 / 应用内 / 桌面端 / 其他 */
+    private String uaCat(int i) {
+        String n = UA_PRESETS[i][0];
+        if (n == null || n.length() == 0) return "其他";
+        if (n.startsWith("Windows") || n.startsWith("Mac") || n.startsWith("Linux") || n.startsWith("ChromeOS")) return "桌面端";
+        String[] app = { "微信", "QQ", "抖音", "快手", "小红书", "支付宝", "Telegram", "LINE",
+                "Facebook", "Instagram", "X（Twitter）", "Snapchat", "Pinterest", "Reddit",
+                "LinkedIn", "YouTube", "Spotify", "Netflix", "Amazon", "百度 App" };
+        for (String a : app) if (n.contains(a)) return "应用内";
+        String[] br = { "UC", "夸克", "百度浏览器", "QQ 浏览器", "搜狗", "360", "2345", "猎豹",
+                "傲游", "世界之窗", "Alook", "Via", "X 浏览器", "Firefox", "DuckDuckGo",
+                "Yandex", "Opera", "Chrome", "Edge", "Safari", "三星 Internet" };
+        for (String b : br) if (n.contains(b)) return "浏览器";
+        String[] ph = { "Android", "iPhone", "iPad", "华为", "小米", "OPPO", "vivo", "荣耀",
+                "三星", "一加", "真我", "iQOO", "魅族", "努比亚", "红魔", "索尼", "华硕",
+                "摩托罗拉", "中兴", "联想", "HarmonyOS", "鸿蒙", "智能音箱", "TV" };
+        for (String p : ph) if (n.contains(p)) return "手机系统";
+        return "其他";
+    }
+
+    /** 标识库列表：点一条直接给当前窗口，长按复制完整 UA */
+    private void uaLibraryDialog(String cat) {
+        ensureUaSlots();
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int cw = Math.min(dm.widthPixels - dp(24), dp(460));
+        int ch = (int) (dm.heightPixels * 0.78f);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
+        TextView title = new TextView(this);
+        title.setText((cat.length() == 0 ? "全部" : cat) + "标识库");
+        title.setTextSize(15.5f);
+        title.setTextColor(0xFFFFFFFF);
+        title.setPadding(dp(16), dp(13), dp(16), dp(3));
+        try { title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
+        card.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("点一条 → 直接给当前第 " + (tabCur + 1) + " 窗；长按复制完整 UA");
+        sub.setTextSize(10.5f);
+        sub.setTextColor(0xFF8FA3BF);
+        sub.setPadding(dp(16), 0, dp(16), dp(9));
+        card.addView(sub);
+        View div0 = new View(this);
+        div0.setBackgroundColor(0xFF2A313B);
+        card.addView(div0, new LinearLayout.LayoutParams(-1, 1));
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(12), dp(8), dp(12), dp(10));
+        sv.addView(body);
+        int cnt = 0;
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            String nm = UA_PRESETS[i][0];
+            if (nm == null || nm.length() == 0) continue;
+            if (cat.length() > 0 && !cat.equals(uaCat(i))) continue;
+            cnt++;
+            final String name = nm;
+            final String ua = UA_PRESETS[i][1];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10), dp(7), dp(10), dp(7));
+            row.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF394250, dp(9)));
+            TextView n = new TextView(this);
+            n.setText(name);
+            n.setTextSize(11.5f);
+            n.setTextColor(0xFFF4F7FC);
+            n.setSingleLine(true);
+            n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(n);
+            TextView u = new TextView(this);
+            u.setText(uaCat(i) + " · " + ua);
+            u.setTextSize(9.5f);
+            u.setTextColor(0xFFAAB8C8);
+            u.setSingleLine(true);
+            u.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            u.setPadding(0, dp(2), 0, 0);
+            row.addView(u);
+            row.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (tabUrls.isEmpty()) return;
+                    String nu = ua;
+                    for (int j = 0; j < tabUas.size(); j++) {
+                        if (j != tabCur && nu.equalsIgnoreCase(tabUas.get(j))) {
+                            Toast.makeText(MainActivity.this, "这个标识已被第 " + (j + 1) + " 窗使用，"
+                                    + "想不重复请用「补齐全部不重复」", Toast.LENGTH_LONG).show();
+                        }
+                    }
+                    tabUas.set(tabCur, nu);
+                    WebView vw = tabCur < winWebs.size() ? winWebs.get(tabCur) : null;
+                    if (vw != null) {
+                        applyWinUa(tabCur, vw);
+                        if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
+                    }
+                    Toast.makeText(MainActivity.this, "第 " + (tabCur + 1) + " 窗已换成「" + cut(name, 18) + "」",
+                            Toast.LENGTH_SHORT).show();
+                    dlg.dismiss();
+                }
+            });
+            row.setOnLongClickListener(new View.OnLongClickListener() {
+                public boolean onLongClick(View v) { copyToClip(ua); return true; }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.bottomMargin = dp(4);
+            body.addView(row, rlp);
+        }
+        if (cnt == 0) {
+            TextView empty = new TextView(this);
+            empty.setText("这一类还没有标识。");
+            empty.setTextSize(11.5f);
+            empty.setTextColor(0xFF8FA3BF);
+            empty.setPadding(dp(8), dp(12), dp(8), dp(12));
+            body.addView(empty);
+        }
+        card.addView(sv, new LinearLayout.LayoutParams(-1, ch - dp(108)));
+        View div1 = new View(this);
+        div1.setBackgroundColor(0xFF2A313B);
+        card.addView(div1, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.END);
+        foot.setPadding(dp(12), dp(7), dp(12), dp(7));
+        TextView close = new TextView(this);
+        close.setText("关闭");
+        close.setTextSize(12.5f);
+        close.setTextColor(0xFFC9D3DF);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(20), dp(8), dp(20), dp(8));
+        close.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF394250, dp(15)));
+        close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
+        foot.addView(close);
+        card.addView(foot);
+
+        dlg.setContentView(card, new LinearLayout.LayoutParams(cw, ch));
+        Window win = dlg.getWindow();
+        if (win != null) {
+            win.setBackgroundDrawable(new ColorDrawable(0));
+            WindowManager.LayoutParams lp = win.getAttributes();
+            lp.dimAmount = 0.45f;
+            win.setAttributes(lp);
+            win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dlg.setCanceledOnTouchOutside(true);
+        try { if (!isFinishing() && !isDestroyed()) dlg.show(); }
+        catch (Throwable t) { logMsg("（标识库）弹窗失败：" + t); }
     }
 
     /* ================= 标识：长按修改，另存到「我的标识」，内置库不动 ================= */
