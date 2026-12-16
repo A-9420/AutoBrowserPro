@@ -83,6 +83,8 @@ public class MainActivity extends Activity {
     private boolean selMode = false;
     private final java.util.HashSet<Integer> selSet = new java.util.HashSet<Integer>();
     private TextView logView, stepCount, glDelay, glLoop, glPre, glFail, btnRecord, scriptTitle;
+    private LinearLayout batchBar;
+    private TextView batchInfo, batchPauseBtn;
     private View edgeTab;
     private View recBar;
     private ProgressBar progress;
@@ -173,8 +175,11 @@ public class MainActivity extends Activity {
     private boolean batchMode = false;
     private int batchPos = 0;
     private int batchWaitTok = 0;
+    /** 批量暂停：暂停脚本，也暂停批次推进 */
+    private boolean batchPaused = false;
     private int batchOk = 0;
     private int batchFail = 0;
+    private int batchSkip = 0;
     private final java.util.ArrayList<Integer> batchQueue = new java.util.ArrayList<Integer>();
     private final StringBuilder batchReport = new StringBuilder();
     private int hlIdx = -1;
@@ -433,6 +438,20 @@ public class MainActivity extends Activity {
         trCover = findViewById(R.id.tr_cover);
         urlBar = findViewById(R.id.url);
         logView = findViewById(R.id.log);
+        batchBar = findViewById(R.id.batch_bar);
+        batchInfo = findViewById(R.id.batch_info);
+        batchPauseBtn = findViewById(R.id.batch_pause);
+        try {
+            batchPauseBtn.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { toggleBatchPause(); }
+            });
+            findViewById(R.id.batch_skip).setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { skipBatchWindow(); }
+            });
+            findViewById(R.id.batch_stop).setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { stopRun("已手动停止批量任务"); }
+            });
+        } catch (Throwable ignored) { }
         if (logView != null) {
             logView.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
@@ -5481,7 +5500,9 @@ public class MainActivity extends Activity {
         if (!running) {
             if (batchMode) {
                 batchMode = false;
+                batchPaused = false;
                 batchWaitTok++;
+                if (batchBar != null) batchBar.setVisibility(View.GONE);
                 Toast.makeText(this, "批量任务已停止", Toast.LENGTH_SHORT).show();
                 logMsg("■ 批量任务已停止：成功 " + batchOk + " 个，失败 " + batchFail + " 个");
             } else {
@@ -5489,7 +5510,8 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        if (batchMode) { batchMode = false; batchWaitTok++; }
+        if (batchMode) { batchMode = false; batchPaused = false; batchWaitTok++; }
+        if (batchBar != null) batchBar.setVisibility(View.GONE);
         endRunState();
         long sec = 0;
         try { if (runStartMs > 0) sec = Math.max(1, (System.currentTimeMillis() - runStartMs) / 1000); } catch (Throwable ignored) { }
@@ -5540,6 +5562,7 @@ public class MainActivity extends Activity {
                 batchReport.append("✓ 第 ").append(batchPos + 1).append(" 个窗口 ").append(bn).append("：完成\n");
             }
             batchPos++;
+            updateBatchBar(null);
         }
         if (failIdx >= 0 && msg != null && !msg.contains("个失败")) {
             msg = msg + " · 第 " + (failIdx + 1) + " 个失败";
@@ -7447,21 +7470,26 @@ public class MainActivity extends Activity {
             return;
         }
         batchMode = true;
+        batchPaused = false;
         batchPos = 0;
         batchOk = 0;
         batchFail = 0;
+        batchSkip = 0;
         batchWaitTok++;
         batchQueue.clear();
         batchReport.setLength(0);
         int n = tabUrls.size();
         for (int k = 0; k < n; k++) batchQueue.add((tabCur + k) % n);
+        if (batchBar != null) batchBar.setVisibility(View.VISIBLE);
+        if (batchPauseBtn != null) batchPauseBtn.setText("暂停");
+        updateBatchBar("准备开始");
         logMsg("▶ 批量任务开始：共 " + n + " 个窗口，按顺序逐个执行，每个窗口独立跑完再切下一个");
         Toast.makeText(this, "批量任务开始：" + n + " 个窗口逐个执行", Toast.LENGTH_LONG).show();
         batchNext();
     }
 
     private void batchNext() {
-        if (!batchMode) return;
+        if (!batchMode || batchPaused) return;
         if (batchPos >= batchQueue.size()) { finishBatch("批量任务完成"); return; }
         int idx = batchQueue.get(batchPos);
         if (idx < 0 || idx >= tabUrls.size()) { batchPos++; batchNext(); return; }
@@ -7469,6 +7497,7 @@ public class MainActivity extends Activity {
         String nm = (idx < tabTitles.size() && tabTitles.get(idx) != null && tabTitles.get(idx).length() > 0)
                 ? tabTitles.get(idx) : tabHost(u);
         logMsg("〔批量 " + (batchPos + 1) + "/" + batchQueue.size() + "〕切到第 " + (idx + 1) + " 个窗口：" + nm);
+        updateBatchBar(nm);
         activateTab(idx, u);
         final int tok = ++batchWaitTok;
         waitBatchPage(tok, 0);
@@ -7476,7 +7505,7 @@ public class MainActivity extends Activity {
 
     /** 等这个窗口页面加载完再启动脚本；24 秒还不完也照常试一次，避免一条坏链卡死整批 */
     private void waitBatchPage(final int tok, final int tick) {
-        if (!batchMode || tok != batchWaitTok) return;
+        if (!batchMode || batchPaused || tok != batchWaitTok) return;
         int prog = 100;
         try { prog = web.getProgress(); } catch (Throwable ignored) { }
         if (prog < 100 && tick < 60) {
@@ -7501,12 +7530,69 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    /** 批量控制条上的实时状态：第几个/总数、成功/失败/跳过 */
+    private void updateBatchBar(String curName) {
+        if (batchInfo == null || !batchMode) return;
+        int total = batchQueue.size();
+        StringBuilder sb = new StringBuilder();
+        sb.append("批量 ").append(Math.min(batchPos + (running ? 1 : 0), total)).append("/").append(total)
+          .append("　✓").append(batchOk).append("　✗").append(batchFail);
+        if (batchSkip > 0) sb.append("　↷").append(batchSkip);
+        if (batchPaused) sb.append("　· 已暂停");
+        if (curName != null && curName.length() > 0) sb.append("\n当前：").append(curName);
+        batchInfo.setText(sb.toString());
+    }
+
+    /** 批量暂停/继续：脚本和批次推进一起停，继续时从当前窗口的下一步接着跑 */
+    private void toggleBatchPause() {
+        if (!batchMode) return;
+        boolean target = !batchPaused;
+        batchPaused = target;
+        if (batchPauseBtn != null) batchPauseBtn.setText(target ? "继续" : "暂停");
+        if (running) {
+            if (paused != target) togglePause();
+        } else if (!target) {
+            batchNext();
+        } else {
+            logMsg("⏸ 批量任务已暂停：当前窗口跑完后停在批次队列里，点「继续」再往下走");
+        }
+        updateBatchBar(null);
+    }
+
+    /** 跳过当前窗口：脚本立刻停，但批次继续，不计成功/失败，单独计跳过 */
+    private void skipBatchWindow() {
+        if (!batchMode) {
+            Toast.makeText(this, "现在没有批量任务在跑", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (batchPos >= batchQueue.size() && !running) {
+            Toast.makeText(this, "已经是最后一个窗口了，没有可跳过的", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String nm = tabHost(curUrl);
+        batchSkip++;
+        batchReport.append("↷ 第 ").append(batchPos + 1).append(" 个窗口 ").append(nm).append("：手动跳过\n");
+        logMsg("〔批量〕手动跳过第 " + (batchPos + 1) + " 个窗口：" + nm);
+        batchPaused = false;
+        if (batchPauseBtn != null) batchPauseBtn.setText("暂停");
+        if (running) endRunState();
+        batchPos++;
+        updateBatchBar(null);
+        ui.postDelayed(new Runnable() { public void run() { batchNext(); } }, 350);
+    }
+
     private void finishBatch(String why) {
         batchMode = false;
+        batchPaused = false;
         batchWaitTok++;
-        String msg = why + "：成功 " + batchOk + " 个，失败 " + batchFail + " 个，共 " + batchQueue.size() + " 个";
+        if (batchBar != null) batchBar.setVisibility(View.GONE);
+        String msg = why + "：成功 " + batchOk + " 个，失败 " + batchFail + " 个"
+                + (batchSkip > 0 ? "，跳过 " + batchSkip + " 个" : "") + "，共 " + batchQueue.size() + " 个";
         logMsg("■ " + msg);
-        final String report = batchReport.length() == 0 ? "每个窗口都已执行完成。" : batchReport.toString();
+        final String report = batchReport.length() == 0
+                ? (batchSkip > 0 ? "跳过的窗口没有跑脚本，其余窗口已执行完成。" : "每个窗口都已执行完成。")
+                : batchReport.toString();
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         try {
             new AlertDialog.Builder(this, R.style.ABDialog)
@@ -13815,6 +13901,7 @@ public class MainActivity extends Activity {
                 id = dm.enqueue(r2);
                 logMsg("当前系统不接受静默下载参数，已改用普通通知继续下载");
             }
+            clearFailedDownload();
             watchDownload(id, fn);
             notifyDownloadStart(fn);
             logMsg("开始下载: " + fn + " → Download/" + sub);
@@ -13826,8 +13913,33 @@ public class MainActivity extends Activity {
                 msg = "系统不让静默下载，已尝试普通下载仍未成功；请检查存储权限";
             }
             Toast.makeText(this, "下载失败：" + msg, Toast.LENGTH_LONG).show();
-            logMsg("下载失败：" + msg + "（" + url + "）");
+            rememberFailedDownload(url, ua, cd, mime, android.webkit.URLUtil.guessFileName(url, cd, mime));
+            logMsg("下载失败：" + msg + "（" + url + "），已记下，可在下载页一键重试");
         }
+    }
+
+    /** 记住最后一次失败的下载，下载页可一键原样重试 */
+    private void rememberFailedDownload(String url, String ua, String cd, String mime, String fn) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            o.put("url", url).put("ua", ua == null ? "" : ua)
+             .put("cd", cd == null ? "" : cd).put("mime", mime == null ? "" : mime)
+             .put("fn", fn == null ? "" : fn).put("ts", System.currentTimeMillis());
+            getSharedPreferences("ab_ui", 0).edit().putString("dl_last_fail", o.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    private void clearFailedDownload() {
+        try { getSharedPreferences("ab_ui", 0).edit().remove("dl_last_fail").apply(); } catch (Throwable ignored) { }
+    }
+
+    private org.json.JSONObject lastFailedDownload() {
+        try {
+            String s = getSharedPreferences("ab_ui", 0).getString("dl_last_fail", "");
+            if (s == null || s.length() == 0) return null;
+            org.json.JSONObject o = new org.json.JSONObject(s);
+            return o.optString("url", "").length() == 0 ? null : o;
+        } catch (Throwable t) { return null; }
     }
 
     /** 组装一次下载请求：参数固定，静默/普通通知只决定可见性 */
@@ -13986,6 +14098,16 @@ public class MainActivity extends Activity {
         ops.addView(pill("复制路径", new Runnable() {
             public void run() { copyToClip(downloadDirFile().getAbsolutePath()); }
         }));
+        final org.json.JSONObject failed = lastFailedDownload();
+        if (failed != null) {
+            String fn = failed.optString("fn", "上次的文件");
+            ops.addView(pill("重试 " + (fn.length() > 12 ? fn.substring(0, 12) + "…" : fn), new Runnable() {
+                public void run() {
+                    download(failed.optString("url", ""), failed.optString("ua", ""),
+                            failed.optString("cd", ""), failed.optString("mime", ""));
+                }
+            }));
+        }
         ops.addView(pill("系统下载页", new Runnable() {
             public void run() {
                 try {
