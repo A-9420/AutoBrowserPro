@@ -213,6 +213,36 @@ public class MainActivity extends Activity {
     private static boolean blockAppJump = true;
     private static boolean autoUnmask = true;
     private static boolean autoTrans = false;
+    /* 原版 3.4.1 设置项补齐后的运行态开关 */
+    private boolean nightMode = false;
+    private boolean gestureOn = true;
+    private boolean saveHistoryOn = true;
+    private boolean loadFailPause = true;
+    private boolean noSleep = false;
+    private boolean viewCache = false;
+    private boolean showIncomplete = false;
+    private boolean redirectWait = true;
+    private boolean forbidRedirect = false;
+    private android.os.PowerManager.WakeLock wakeLock = null;
+    private long lastUserAt = System.currentTimeMillis();
+    private final Runnable leaveTick = new Runnable() {
+        public void run() {
+            try {
+                boolean on = getSharedPreferences("ab_ui", 0).getBoolean("leave_mode", true);
+                if (on && anyRunning() && System.currentTimeMillis() - lastUserAt > 5L * 60L * 1000L) {
+                    if (panelOpen) { setPanel(false); logMsg("（离开模式）5 分钟无操作，已收起面板，脚本继续运行"); }
+                    try { if (web != null) web.setKeepScreenOn(false); } catch (Throwable ignored) { }
+                }
+            } catch (Throwable ignored) { }
+            ui.postDelayed(this, 60000);
+        }
+    };
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        lastUserAt = System.currentTimeMillis();
+    }
 
     /** 从各种「跳APP」链接里捞出真正的网页地址，捞不到返回 null */
     private String appVerName() {
@@ -440,10 +470,76 @@ public class MainActivity extends Activity {
 
     private final StringBuilder logBuf = new StringBuilder();
 
+    /** 原版 3.4.1「通用 / 网页 / 脚本 / 性能 / 系统」里的可执行开关，启动时一次性读进内存 */
+    private void loadRuntimeSettings() {
+        android.content.SharedPreferences p = getSharedPreferences("ab_ui", 0);
+        nightMode = p.getBoolean("night", false);
+        gestureOn = p.getBoolean("gesture", true);
+        saveHistoryOn = p.getBoolean("save_history", true);
+        loadFailPause = p.getBoolean("load_fail_pause", true);
+        noSleep = p.getBoolean("no_sleep", false);
+        viewCache = p.getBoolean("view_cache", false);
+        showIncomplete = p.getBoolean("show_incomplete", false);
+        redirectWait = p.getBoolean("redirect_wait", true);
+        forbidRedirect = p.getBoolean("forbid_redirect", false);
+    }
+
+    /** 原版 night.css 的效果：整页反色 + 图片二次反色，不破坏网页逻辑 */
+    private void applyNightTo(WebView v) {
+        if (v == null) return;
+        final String js;
+        if (nightMode) {
+            js = "(function(){var d=document.getElementById('__ab_night');"
+                    + "if(!d){d=document.createElement('style');d.id='__ab_night';"
+                    + "(document.head||document.documentElement||document.body).appendChild(d);}"
+                    + "d.textContent='html{filter:invert(1) hue-rotate(180deg)!important;background:#0b0f14!important}"
+                    + "img,video,picture,canvas,svg{filter:invert(1) hue-rotate(180deg)!important}';})();";
+        } else {
+            js = "(function(){var d=document.getElementById('__ab_night');if(d&&d.parentNode)d.parentNode.removeChild(d);})();";
+        }
+        try { v.evaluateJavascript(js, null); } catch (Throwable ignored) { }
+    }
+
+    private void applyNightToAll() {
+        for (int i = 0; i < winWebs.size(); i++) applyNightTo(winWebs.get(i));
+    }
+
+    /** 禁用系统休眠：只在脚本运行期间持有，退出/停止立即释放，避免长期耗电 */
+    private void syncWakeLock() {
+        syncKeepAlive();
+        try {
+            boolean need = noSleep && anyRunning();
+            if (need) {
+                if (wakeLock == null) {
+                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                    wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "ab:script");
+                    wakeLock.setReferenceCounted(false);
+                }
+                if (!wakeLock.isHeld()) wakeLock.acquire();
+            } else if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /** 脚本运行期间用前台服务保活；所有窗口都停了就撤掉，不常驻通知 */
+    private void syncKeepAlive() {
+        try {
+            if (anyRunning()) {
+                Intent i = new Intent(this, KeepAliveService.class);
+                i.putExtra("text", "脚本正在运行（" + Math.max(1, runCtxs.size()) + " 个窗口）");
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            } else {
+                stopService(new Intent(this, KeepAliveService.class));
+            }
+        } catch (Throwable ignored) { }
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         setContentView(R.layout.activity_main);
+        loadRuntimeSettings();
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -592,6 +688,8 @@ public class MainActivity extends Activity {
         web.loadUrl(target);
         if (autoSec > 0) scheduleAuto();
         handleIncoming(firstIntent);
+        lastUserAt = System.currentTimeMillis();
+        ui.postDelayed(leaveTick, 60000);
     }
 
     @Override
@@ -670,6 +768,35 @@ public class MainActivity extends Activity {
         devMode = getSharedPreferences("ab_ui", 0).getBoolean("dev_mode", false);
         WebView.setWebContentsDebuggingEnabled(devMode);
         vw.addJavascriptInterface(new Bridge(winIdx), "Android");
+        try { vw.setDrawingCacheEnabled(viewCache); } catch (Throwable ignored) { }
+
+        /* 原版手势控制：网页内左滑后退、右滑前进；不拦截正常滚动 */
+        vw.setOnTouchListener(new View.OnTouchListener() {
+            private float x0, y0;
+            private long t0;
+            public boolean onTouch(View vv, android.view.MotionEvent e) {
+                if (!gestureOn) return false;
+                if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                    x0 = e.getX(); y0 = e.getY(); t0 = System.currentTimeMillis();
+                    return false;
+                }
+                if (e.getAction() == android.view.MotionEvent.ACTION_UP) {
+                    float dx = e.getX() - x0, dy = e.getY() - y0;
+                    long dt = System.currentTimeMillis() - t0;
+                    if (dt < 420 && Math.abs(dx) > 90 && Math.abs(dy) < 55) {
+                        WebView target = (vv instanceof WebView) ? (WebView) vv : web;
+                        try {
+                            if (dx > 0) {
+                                if (target.canGoBack()) { target.goBack(); return true; }
+                            } else {
+                                if (target.canGoForward()) { target.goForward(); return true; }
+                            }
+                        } catch (Throwable ignored) { }
+                    }
+                }
+                return false;
+            }
+        });
 
 
         vw.setWebViewClient(new WebViewClient() {
@@ -691,8 +818,15 @@ public class MainActivity extends Activity {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest req) {
                 try {
-                    if (proxyOn()) {
-                        android.webkit.WebResourceResponse pr = proxyFetch(req);
+                    /* 优先用本窗口绑定的代理（新建窗口时填的 window_proxy），否则用全局代理 */
+                    String winProxy = "";
+                    try {
+                        int wpi = winIndexOf(v);
+                        RunCtx wpc = wpi >= 0 ? ctxOf(wpi) : null;
+                        if (wpc != null && wpc.proxy != null) winProxy = wpc.proxy.trim();
+                    } catch (Throwable ignored) { }
+                    if (winProxy.length() > 0 || proxyOn()) {
+                        android.webkit.WebResourceResponse pr = proxyFetch(req, winProxy);
                         if (pr != null) return pr;
                     }
                 } catch (Throwable ignored) { }
@@ -736,6 +870,10 @@ public class MainActivity extends Activity {
                         RunCtx rc = ctxOf(wi);
                         if (rc != null) {
                             rc.loadAt = System.currentTimeMillis();
+                            if (u != null && !u.equals(rc.retryUrl)) {
+                                rc.retryUrl = u;
+                                rc.retryLeft = getSharedPreferences("ab_ui", 0).getInt("net_retry", 2);
+                            }
                             if (rc.running && rc.waitingPage) scheduleNavTimeout(rc);
                         }
                     }
@@ -751,7 +889,13 @@ public class MainActivity extends Activity {
                 if (trEarly != null) ui.removeCallbacks(trEarly);
                 hideTrCover();
                 RunCtx rc = ctxOf(tabCur);
-                if (rc != null) scheduleNavTimeout(rc);
+                if (rc != null) {
+                    if (u != null && !u.equals(rc.retryUrl)) {
+                        rc.retryUrl = u;
+                        rc.retryLeft = getSharedPreferences("ab_ui", 0).getInt("net_retry", 2);
+                    }
+                    scheduleNavTimeout(rc);
+                }
                 else { ui.removeCallbacks(navTimeout); ui.postDelayed(navTimeout, 16000); }
                 /* 不再在 onPageStarted 抢跑：此时 JS 桥尚未注入，提交必然落空 */
 
@@ -767,6 +911,7 @@ public class MainActivity extends Activity {
                         String tt = v.getTitle();
                         if (wi < tabTitles.size()) tabTitles.set(wi, tt == null ? "" : tt);
                         setTabLoading(wi, false);
+                        applyNightTo(v);
                         injectWinFp(v, wi);
                         routeCtxPageFinished(wi, u);
                     }
@@ -793,6 +938,7 @@ public class MainActivity extends Activity {
                     if (!urlBar.hasFocus()) apiSetUrl(u);
                 }
                 setTabLoading(tabCur, false);
+                applyNightTo(v);
                 injectBridge();
                 injectWinFp(vw, tabCur);
                 final int fpIdx = tabCur;
@@ -974,14 +1120,22 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
-                if (v != null && web != null && v != web) return;
+                if (v == null) return;
                 /* 旧版回调没有 isForMainFrame 可判断，系统会把子资源失败也丢进来；
-                   旧代码就是在这里把整页替换成“这个网页打不开”，看起来就是网页全打不开。
                    这里只认「失败地址 == 当前主文档地址」的情况 */
                 if (failingUrl == null) return;
                 String cur = null;
                 try { cur = v.getUrl(); } catch (Throwable ignored) { }
                 if (cur != null && cur.startsWith("http") && !cur.equals(failingUrl)) return;
+                int wi = winIndexOf(v);
+                if (wi < 0) return;
+                RunCtx c = ctxOf(wi);
+                if (c != null && wi != tabCur) {
+                    // 后台窗口失败也要走它自己的上下文，否则会把前台窗口的状态改坏
+                    enterCtx(c);
+                    try { handleMainError(code, desc, failingUrl); } finally { leaveCtx(c); }
+                    return;
+                }
                 handleMainError(code, desc, failingUrl);
             }
         });
@@ -1070,7 +1224,7 @@ public class MainActivity extends Activity {
                         try { loadContinue.run(); } finally { leaveCtx(c); }
                     }
                 }
-            }, 1200);
+            }, redirectWait ? 1200 : 450);
         }
     }
 
@@ -1799,6 +1953,30 @@ public class MainActivity extends Activity {
         // 脚本执行中页面加载失败：绝不能把 WebView 换成「加载失败」本地提示页，
         // 否则脚本后续步骤全跑在提示页上；这里只记一条，交给下一步继续
         if (running) {
+            RunCtx c = activeCtx != null ? activeCtx : currentRunCtx();
+            // 原版「网页载入失败重试次数」：同地址失败后自动重载，不把错误页塞给脚本
+            if (c != null && c.retryLeft > 0 && failingUrl.startsWith("http")) {
+                c.retryLeft--;
+                c.waitingPage = true;
+                waitingPage = true;
+                stepPending = false;
+                logMsg("（提示）页面加载失败 " + code + "，自动重试（剩 " + c.retryLeft + " 次）：" + failingUrl);
+                try { web.reload(); } catch (Throwable ignored) { }
+                return;
+            }
+            // 原版「载入网页失败自动暂停」默认开启：不再空跑后续步骤
+            if (loadFailPause && c != null) {
+                paused = true;
+                c.paused = true;
+                waitingPage = false;
+                c.waitingPage = false;
+                stepPending = false;
+                c.stepPending = false;
+                logMsg("（提示）页面加载失败 " + code + (desc != null && desc.length() > 0 ? "（" + desc + "）" : "")
+                        + "，脚本已暂停。处理后点「继续」接着跑。");
+                try { applyRunUI(); } catch (Throwable ignored) { }
+                return;
+            }
             logMsg("（提示）页面加载失败 " + code + (desc != null && desc.length() > 0 ? "（" + desc + "）" : "") + "，脚本继续下一步");
             if (waitingPage) {
                 waitingPage = false;
@@ -1807,6 +1985,11 @@ public class MainActivity extends Activity {
                     public void run() { if (running) advance(); }
                 }, 400);
             }
+            return;
+        }
+        // 原版「展示载入不完全页面」：失败也保留当前半截页面，不跳本地错误页
+        if (showIncomplete && failingUrl.startsWith("http")) {
+            logMsg("加载失败 " + code + " " + desc + "（已保留当前页面）", false);
             return;
         }
         if (failingUrl.startsWith("http")) {
@@ -3766,27 +3949,65 @@ public class MainActivity extends Activity {
     private void loadUrlHist() {
         urlHist.clear();
         try {
+            if (!saveHistoryOn) return;
             String all = getSharedPreferences("ab", MODE_PRIVATE).getString("url_hist", "");
             if (all != null && all.length() > 0) {
+                long days = getSharedPreferences("ab_ui", 0).getInt("history_days", 4);
+                long cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L;
                 for (String one : all.split("\n")) {
                     String t = one.trim();
-                    if (t.length() > 0) urlHist.add(t);
+                    if (t.length() == 0) continue;
+                    String url = t;
+                    int tab = t.indexOf('\t');
+                    if (tab > 0) {
+                        long at = 0;
+                        try { at = Long.parseLong(t.substring(0, tab)); } catch (Throwable ignored) { }
+                        url = t.substring(tab + 1);
+                        if (at > 0 && at < cutoff) continue;
+                    }
+                    if (url.length() > 0) urlHist.add(url);
                 }
             }
         } catch (Throwable ignored) { }
     }
 
+    /** 按「历史保存天数」清掉过期记录，并重写存储 */
+    private void pruneUrlHist() {
+        try {
+            long days = getSharedPreferences("ab_ui", 0).getInt("history_days", 4);
+            long cutoff = System.currentTimeMillis() - days * 24L * 60L * 60L * 1000L;
+            String all = getSharedPreferences("ab", MODE_PRIVATE).getString("url_hist", "");
+            if (all == null || all.length() == 0) return;
+            StringBuilder keep = new StringBuilder();
+            for (String one : all.split("\n")) {
+                String t = one.trim();
+                if (t.length() == 0) continue;
+                int tab = t.indexOf('\t');
+                if (tab > 0) {
+                    long at = 0;
+                    try { at = Long.parseLong(t.substring(0, tab)); } catch (Throwable ignored) { }
+                    if (at > 0 && at < cutoff) continue;
+                }
+                if (keep.length() > 0) keep.append('\n');
+                keep.append(t);
+            }
+            getSharedPreferences("ab", MODE_PRIVATE).edit().putString("url_hist", keep.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
     private void recordUrlHist(String u) {
+        if (!saveHistoryOn) return;
         if (u == null) return;
         String t = u.trim();
         if (t.length() == 0 || t.startsWith("about:") || t.startsWith("file:") || t.startsWith("data:")) return;
         urlHist.remove(t);
         urlHist.add(0, t);
         while (urlHist.size() > 20) urlHist.remove(urlHist.size() - 1);
+        long now = System.currentTimeMillis();
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < urlHist.size(); i++) {
             if (i > 0) sb.append('\n');
-            sb.append(urlHist.get(i));
+            sb.append(now).append('\t').append(urlHist.get(i));
         }
         try { getSharedPreferences("ab", MODE_PRIVATE).edit().putString("url_hist", sb.toString()).apply(); } catch (Throwable ignored) { }
     }
@@ -4369,6 +4590,7 @@ public class MainActivity extends Activity {
                 } catch (Throwable ignored) { }
             }
             applyRunUI();
+            syncWakeLock();
             schedStep(350);
         } finally {
             leaveCtx(c);
@@ -6130,6 +6352,7 @@ public class MainActivity extends Activity {
         batchPaused = false;
         batchWaitTok++;
         batchActive = 0;
+        syncWakeLock();
         logMsg("■ " + why + "：成功 " + batchOk + " 个，失败 " + batchFail + " 个，跳过 " + batchSkip + " 个");
         Toast.makeText(this, why, Toast.LENGTH_SHORT).show();
     }
@@ -6193,6 +6416,7 @@ public class MainActivity extends Activity {
         boolean wasBatch = c.batch;
         String finishName = c.name;
         endRunState();
+        syncWakeLock();
         try {
             if (failLines.size() > 0) {
                 StringBuilder sb = new StringBuilder();
@@ -7137,7 +7361,10 @@ public class MainActivity extends Activity {
             { "屏幕常亮", "执行脚本时保持亮屏，不会中途锁屏", "keep_on", "sw", "常用" },
             { "载入图片", "关闭可省流量，个别网页会显示不全", "load_image", "swT", "常用" },
             { "全屏显示", "隐藏状态栏，网页显示区域更大", "full_screen", "sw", "常用" },
+            { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
+            { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
             { "某步失败就停止", "找不到目标文字、没点成时立刻停下，不在错误页面继续点", "fail_stop", "swT", "常用" },
+            { "保存浏览历史", "记录打开过的 http/https 网址，关闭后不留痕", "save_history", "swT", "常用" },
             { "网页字体大小", "只改网页里的字，界面大小不变", "fontsize", "val", "网页" },
             { "清除缓存", "清空网页缓存与历史记录", "clear", "act", "网页" },
             { "秒开缓存", "回访站点直接读本地缓存，打开更快", "fast_cache", "sw", "网页" },
@@ -7145,10 +7372,27 @@ public class MainActivity extends Activity {
             { "自动清弹层", "每次加载完自动清掉弹窗与吸顶条", "auto_unmask", "sw", "网页" },
             { "翻译本页", "把当前网页翻成中文", "trans_page", "act", "网页" },
             { "自动翻译", "外文网页打开后自动译成中文", "auto_trans", "sw", "网页" },
+            { "网页载入失败重试", "执行脚本时页面打不开，自动重新载入几次", "net_retry", "val", "网页" },
+            { "禁止页面跳转", "拦下网页未经点击的自动跳转", "forbid_redirect", "sw", "网页" },
+            { "表单提交优化", "手动点提交按钮时使用更兼容的实现", "form_submit", "swT", "网页" },
+            { "跳转结束再继续", "页面连续跳转时，等地址稳定后再走下一步", "redirect_wait", "swT", "脚本" },
+            { "载入失败自动暂停", "执行中页面打不开就暂停并提示，不空跑后续步骤", "load_fail_pause", "swT", "脚本" },
+            { "完整显示子脚本", "脚本列表展开逻辑脚本的分支内容", "show_sub", "swT", "脚本" },
+            { "更安全脚本打包", "打包使用新格式，旧版 3.2 及以前可能打不开", "safe_pack", "swT", "脚本" },
+            { "窗口最大页面缓存", "每个窗口保留多少页可后退，低内存机调低", "page_cache", "val", "性能" },
+            { "历史保存天数", "超过天数的浏览历史自动清掉", "history_days", "val", "性能" },
+            { "页面图像缓存", "前进后退时显示页面缩略图，低配机可关", "view_cache", "swT", "性能" },
             { "找可用地址", "按域名解析找出还能打开的地址", "findlive", "act", "工具" },
             { "修改首页文件", "改首页的按钮与链接，存盘立即生效", "homeeditor", "act", "工具" },
             { "规则设置", "脚本生效范围与替换规则", "rules", "act", "工具" },
             { "多窗口标识", "自动分配策略、标识库与不重复检查", "uacenter", "act", "工具" },
+            { "浏览器标识(UA)", "按系统族群选 UA，每窗独立身份包", "ua", "act", "工具" },
+            { "代理服务器", "HTTP 代理、节点池与自动切换", "proxy", "act", "工具" },
+            { "禁用系统休眠", "脚本运行期间保持网络唤醒，锁屏也不断", "no_sleep", "sw", "系统" },
+            { "离开模式", "主界面 5 分钟无操作自动收起，脚本照跑", "leave_mode", "swT", "系统" },
+            { "展示加载不全页面", "网络差时保留半截页面，不跳本地错误页", "show_incomplete", "swT", "系统" },
+            { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
+            { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
             { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
@@ -7385,6 +7629,9 @@ public class MainActivity extends Activity {
             int z = getSharedPreferences("ab_ui", 0).getInt("text_zoom", 100);
             return z + "%";
         }
+        if ("net_retry".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("net_retry", 2) + " 次";
+        if ("page_cache".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("page_cache", 7) + " 页";
+        if ("history_days".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("history_days", 4) + " 天";
         return "";
     }
 
@@ -7396,6 +7643,28 @@ public class MainActivity extends Activity {
             e.putInt("text_zoom", z).apply();
             web.getSettings().setTextZoom(z);
             Toast.makeText(this, "网页字体 " + z + "%", Toast.LENGTH_SHORT).show();
+        } else if ("net_retry".equals(key)) {
+            int[] vs = { 1, 2, 3, 5, 7, 15, 30 };
+            int cur = getSharedPreferences("ab_ui", 0).getInt("net_retry", 2);
+            int next = vs[0];
+            for (int i = 0; i < vs.length; i++) if (vs[i] == cur) next = vs[(i + 1) % vs.length];
+            e.putInt("net_retry", next).apply();
+            Toast.makeText(this, "载入失败重试 " + next + " 次", Toast.LENGTH_SHORT).show();
+        } else if ("page_cache".equals(key)) {
+            int[] vs = { 1, 3, 5, 7, 10, 20 };
+            int cur = getSharedPreferences("ab_ui", 0).getInt("page_cache", 7);
+            int next = vs[0];
+            for (int i = 0; i < vs.length; i++) if (vs[i] == cur) next = vs[(i + 1) % vs.length];
+            e.putInt("page_cache", next).apply();
+            Toast.makeText(this, "每个窗口保留 " + next + " 页可后退", Toast.LENGTH_SHORT).show();
+        } else if ("history_days".equals(key)) {
+            int[] vs = { 1, 4, 7, 15, 30 };
+            int cur = getSharedPreferences("ab_ui", 0).getInt("history_days", 4);
+            int next = vs[0];
+            for (int i = 0; i < vs.length; i++) if (vs[i] == cur) next = vs[(i + 1) % vs.length];
+            e.putInt("history_days", next).apply();
+            pruneUrlHist();
+            Toast.makeText(this, "浏览历史保留 " + next + " 天", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -7453,7 +7722,46 @@ public class MainActivity extends Activity {
                 web.getSettings().setBlockNetworkImage(!on);
                 web.reload();
             } else if ("night".equals(key)) {
-                Toast.makeText(this, on ? "夜间模式已开启" : "夜间模式已关闭", Toast.LENGTH_SHORT).show();
+                nightMode = on;
+                applyNightToAll();
+                Toast.makeText(this, on ? "夜间模式已开启（所有窗口即时生效）" : "夜间模式已关闭", Toast.LENGTH_SHORT).show();
+            } else if ("gesture".equals(key)) {
+                gestureOn = on;
+                Toast.makeText(this, on ? "手势已开启：网页内左滑后退、右滑前进" : "手势已关闭", Toast.LENGTH_SHORT).show();
+            } else if ("save_history".equals(key)) {
+                saveHistoryOn = on;
+                if (!on) { urlHist.clear(); try { getSharedPreferences("ab", MODE_PRIVATE).edit().remove("url_hist").apply(); } catch (Throwable ignored) { } }
+                Toast.makeText(this, on ? "已开启浏览历史记录" : "已关闭：历史已清空，之后不再记录", Toast.LENGTH_SHORT).show();
+            } else if ("load_fail_pause".equals(key)) {
+                loadFailPause = on;
+                Toast.makeText(this, on ? "已开启：页面打不开时自动暂停脚本" : "已关闭：页面打不开也继续下一步", Toast.LENGTH_SHORT).show();
+            } else if ("no_sleep".equals(key)) {
+                noSleep = on;
+                syncWakeLock();
+                Toast.makeText(this, on ? "已开启：脚本运行期间保持唤醒" : "已关闭系统休眠抑制", Toast.LENGTH_SHORT).show();
+            } else if ("view_cache".equals(key)) {
+                viewCache = on;
+                for (int i = 0; i < winWebs.size(); i++) {
+                    try { winWebs.get(i).setDrawingCacheEnabled(on); } catch (Throwable ignored) { }
+                }
+                Toast.makeText(this, on ? "已开启页面图像缓存" : "已关闭页面图像缓存", Toast.LENGTH_SHORT).show();
+            } else if ("show_incomplete".equals(key)) {
+                showIncomplete = on;
+                Toast.makeText(this, on ? "已开启：加载不全也保留页面" : "已关闭：加载失败显示本地错误页", Toast.LENGTH_SHORT).show();
+            } else if ("redirect_wait".equals(key)) {
+                redirectWait = on;
+                Toast.makeText(this, on ? "已开启：等网页跳转结束再继续" : "已关闭：页面完成就继续", Toast.LENGTH_SHORT).show();
+            } else if ("forbid_redirect".equals(key)) {
+                forbidRedirect = on;
+                Toast.makeText(this, on ? "已开启：拦下未经点击的页面自动跳转" : "已关闭页面跳转拦截", Toast.LENGTH_SHORT).show();
+            } else if ("form_submit".equals(key)) {
+                Toast.makeText(this, on ? "已开启表单提交优化（录制与多窗口防串号时自动让步）" : "已关闭表单提交优化", Toast.LENGTH_SHORT).show();
+            } else if ("safe_pack".equals(key)) {
+                Toast.makeText(this, on ? "打包将使用新格式（旧版 3.2 及以前可能打不开）" : "打包使用兼容格式", Toast.LENGTH_SHORT).show();
+            } else if ("show_sub".equals(key)) {
+                Toast.makeText(this, on ? "脚本列表将完整显示逻辑子脚本" : "脚本列表只显示一层", Toast.LENGTH_SHORT).show();
+            } else if ("leave_mode".equals(key)) {
+                Toast.makeText(this, on ? "离开模式已开启：主界面 5 分钟无操作自动收起" : "离开模式已关闭", Toast.LENGTH_SHORT).show();
             } else if ("full_screen".equals(key)) {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -14539,6 +14847,42 @@ public class MainActivity extends Activity {
                 new java.net.InetSocketAddress(sp.getString("host", ""), sp.getInt("port", 8080)));
     }
 
+    /**
+     * 解析新建窗口里的「窗口代理」：支持 1.2.3.4:8080、
+     * http://1.2.3.4:8080、socks5://1.2.3.4:1080、user:pass@1.2.3.4:8080。
+     * 返回 { scheme, host, port, user, pass }，解析不了返回 null。
+     */
+    private String[] parseWindowProxy(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim();
+        if (s.length() == 0) return null;
+        String scheme = "http";
+        if (s.toLowerCase().startsWith("socks5://")) { scheme = "socks5"; s = s.substring(9); }
+        else if (s.toLowerCase().startsWith("http://")) { s = s.substring(7); }
+        else if (s.toLowerCase().startsWith("https://")) { s = s.substring(8); }
+        String user = "", pass = "";
+        int at = s.lastIndexOf('@');
+        if (at > 0) {
+            String up = s.substring(0, at);
+            s = s.substring(at + 1);
+            int c = up.indexOf(':');
+            if (c > 0) { user = up.substring(0, c); pass = up.substring(c + 1); }
+            else user = up;
+        }
+        String host;
+        int port = 8080;
+        int c1 = s.indexOf(':');
+        if (c1 > 0) {
+            host = s.substring(0, c1);
+            String ps = s.substring(c1 + 1);
+            int c2 = ps.indexOf(':');
+            if (c2 > 0) { pass = ps.substring(c2 + 1); ps = ps.substring(0, c2); }
+            try { port = Integer.parseInt(ps.trim()); } catch (Throwable ignored) { }
+        } else host = s;
+        if (host.length() == 0) return null;
+        return new String[]{ scheme, host, String.valueOf(port), user, pass };
+    }
+
     private String proxyScheme() {
         return getSharedPreferences("ab_proxy", 0).getString("scheme", "http");
     }
@@ -14567,10 +14911,20 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences sp = getSharedPreferences("ab_proxy", 0);
         String u = sp.getString("user", "");
         if (u.length() == 0) return "";
-        String raw = u + ":" + sp.getString("pass", "");
+        return proxyAuth(u, sp.getString("pass", ""));
+    }
+
+    private String proxyAuth(String u, String p) {
+        if (u == null || u.length() == 0) return "";
+        String raw = u + ":" + (p == null ? "" : p);
         try {
             return "Basic " + android.util.Base64.encodeToString(raw.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
         } catch (Throwable t) { return ""; }
+    }
+
+    private java.net.Proxy proxyObjFor(String host, int port) {
+        if (host == null || host.length() == 0) return java.net.Proxy.NO_PROXY;
+        return new java.net.Proxy(java.net.Proxy.Type.HTTP, new java.net.InetSocketAddress(host, port));
     }
 
     private void showProxy() {
@@ -15371,11 +15725,21 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** WebView 拦截：开了代理就把 GET/HEAD 请求经代理取回，再喂给 WebView */
+    /** WebView 拦截：窗口有独立代理就用窗口的，否则用全局代理 */
     private android.webkit.WebResourceResponse proxyFetch(android.webkit.WebResourceRequest req) {
-        if (!proxyOn() || req == null || req.getUrl() == null) return null;
+        return proxyFetch(req, null);
+    }
+
+    private android.webkit.WebResourceResponse proxyFetch(android.webkit.WebResourceRequest req, String winProxy) {
+        String[] wp = parseWindowProxy(winProxy);
+        String pScheme = wp != null ? wp[0] : proxyScheme();
+        String pHost = wp != null ? wp[1] : proxyHost();
+        int pPort = wp != null ? Integer.parseInt(wp[2]) : proxyPort();
+        String pUser = wp != null ? wp[3] : proxyUser();
+        String pPass = wp != null ? wp[4] : proxyPass();
+        if (pHost == null || pHost.length() == 0 || req == null || req.getUrl() == null) return null;
         String url = req.getUrl().toString();
-        if ("socks5".equals(proxyScheme())) {
+        if ("socks5".equals(pScheme)) {
             String method = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase();
             if (!"GET".equals(method) && !"HEAD".equals(method)) return null;
             java.util.HashMap<String, String> hs = new java.util.HashMap<String, String>();
@@ -15383,8 +15747,8 @@ public class MainActivity extends Activity {
                 java.util.Map<String, String> h0 = req.getRequestHeaders();
                 if (h0 != null) hs.putAll(h0);
             } catch (Throwable ignored) { }
-            Socks5.Resp resp = Socks5.fetch(method, url, hs, proxyHost(), proxyPort(),
-                    proxyUser(), proxyPass(), 25000, 12 * 1024 * 1024);
+            Socks5.Resp resp = Socks5.fetch(method, url, hs, pHost, pPort,
+                    pUser, pPass, 25000, 12 * 1024 * 1024);
             if (resp.error != null || resp.code <= 0) {
                 logMsg("（SOCKS5）请求失败，已回退直连：" + ProxyPool.friendlyError(resp.error));
                 noteProxyFail();
@@ -15398,7 +15762,7 @@ public class MainActivity extends Activity {
         // WebResourceRequest 拿不到 POST 请求体，拦截会丢数据，POST 一律回退直连
         if (!"GET".equals(method) && !"HEAD".equals(method)) return null;
         try {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection(proxyObj());
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection(proxyObjFor(pHost, pPort));
             c.setConnectTimeout(20000);
             c.setReadTimeout(25000);
             c.setRequestMethod(method);
@@ -15417,7 +15781,7 @@ public class MainActivity extends Activity {
                 }
             } catch (Throwable ignored) { }
             c.setRequestProperty("Accept-Encoding", "identity");
-            String pa = proxyAuth();
+            String pa = proxyAuth(pUser, pPass);
             if (pa.length() > 0) c.setRequestProperty("Proxy-Authorization", pa);
             int code = c.getResponseCode();
             proxyFailStreak = 0;
@@ -17569,6 +17933,9 @@ public class MainActivity extends Activity {
 
     protected void onDestroy() {
         ui.removeCallbacksAndMessages(null);
+        try { stopService(new Intent(this, KeepAliveService.class)); } catch (Throwable ignored) { }
+        try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) { }
+        wakeLock = null;
         for (int i = 0; i < winWebs.size(); i++) {
             WebView vw = winWebs.get(i);
             if (vw == null) continue;

@@ -1316,6 +1316,8 @@ public class StepDialog {
             s.put("param", s.optString("inputlist", ""));
             s.put("btn", s.optString("but_str", ""));
             s.put("index", s.optInt("appear_num", 0));
+            s.put("regex", s.optBoolean("input_regex", false));
+            s.put("keep", s.optBoolean("submit_empty", false));
         } else if (ScriptStore.T_GOTO.equals(type)) {
             s.put("param", s.optString("enter_site", ""));
         } else if (ScriptStore.T_RUN_LOCAL.equals(type) || ScriptStore.T_CHANGE_SCRIPT.equals(type)) {
