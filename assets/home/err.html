@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>这个网页打不开</title>
+<style>
+:root{--bg:#F5F6FA;--card:#FFFFFF;--fg:#16181D;--sub:#8A9099;--line:#ECEFF4;--pri:#2F6BFF;--pri2:#1E55E0}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1116;--card:#191C22;--fg:#EFF1F5;--sub:#8B929C;--line:#262A32;--pri:#4C82FF;--pri2:#3A6EF0}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-size:clamp(14px,3.8vw,17px);line-height:1.6;font-family: -apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+.page{min-height:100dvh;padding:calc(34px + env(safe-area-inset-top)) 0 calc(26px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center}
+.hero{width:min(92vw,640px);display:flex;flex-direction:column;align-items:center;text-align:center}
+.badge{width:clamp(52px,13vw,68px);height:clamp(52px,13vw,68px);border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:clamp(22px,6vw,28px);font-weight:600;line-height:1;margin-bottom:clamp(10px,3vw,16px)}
+h1{font-size:clamp(17px,4.8vw,24px);font-weight:600;margin:0 0 8px;letter-spacing:.2px}
+.sub{font-size:clamp(12px,3.3vw,14.5px);color:var(--sub);max-width:100%;margin:0 0 14px;line-height:1.55}
+.card{width:min(92vw,640px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:2px 16px 2px;margin-bottom:16px}
+.row{display:flex;gap:clamp(8px,2.4vw,12px);padding:clamp(8px,2.4vw,11px) 0;border-bottom:1px solid var(--line);font-size:clamp(12px,3.2vw,14px);align-items:flex-start}
+.row:last-child{border-bottom:0}
+.k{color:var(--sub);flex:0 0 auto;width:clamp(54px,13.5vw,68px);padding-top:1px}
+.v{flex:1;word-break:break-all;color:var(--fg);min-width:0;line-height:1.5}
+#u{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#u.open{display:block;-webkit-line-clamp:unset;overflow:visible}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:clamp(10.5px,2.7vw,12px);line-height:1.5}
+.v.mono{color:var(--sub)}
+.cp{flex:0 0 auto;align-self:flex-start;margin:0 0 0 2px;font-size:11px;line-height:1.5;color:var(--pri);background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
+.acts{width:min(92vw,640px);display:flex;flex-direction:column;gap:10px}
+.btn{height:clamp(46px,12vw,58px);border-radius:14px;font-size:clamp(15px,4vw,18px);font-weight:500;width:100%;display:flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid transparent;cursor:pointer}
+.btn.p{background:var(--pri);color:#fff}
+.btn.p:active{background:var(--pri2)}
+.btn.s{background:var(--card);color:var(--fg);border-color:var(--line)}
+.find{width:min(92vw,640px);display:none;margin:0 0 12px}
+.find b{display:block;font-size:clamp(12px,3.1vw,13.5px);color:var(--fg);font-weight:600;margin:0 0 6px}
+.fq{font-size:clamp(11.5px,3vw,13px);color:var(--sub);margin:0 0 8px;line-height:1.55}
+.fi{display:block;padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;margin:0 0 8px;cursor:pointer}
+.fi .h{font-size:clamp(11px,2.9vw,12.5px);color:var(--pri);line-height:1.4;word-break:break-all}
+.fi .t{font-size:clamp(11.5px,3vw,13px);color:var(--fg);line-height:1.5;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tips{width:min(92vw,640px);margin:clamp(12px,3.5vw,18px) 0 0;font-size:clamp(12px,3.1vw,13.5px);color:var(--sub);line-height:1.7}
+.tips b{display:block;color:var(--fg);font-weight:600;margin-bottom:6px}
+.tips ol{margin:0;padding-left:18px}
+.tips li{margin-bottom:5px}
+
+.ed{width:min(92vw,640px);display:none;margin:0 0 4px}
+.ed b{display:block;font-size:clamp(12px,3.1vw,13.5px);font-weight:600;margin:0 0 6px}
+.edrow{display:flex;gap:8px;align-items:stretch}
+.edinput{flex:1;min-width:0;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:13px;padding:0 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.edgo{flex:0 0 auto;height:44px;padding:0 18px;border-radius:12px;background:var(--pri);color:#fff;border:0;font-size:14px;font-weight:600;cursor:pointer}
+.edgo:active{background:var(--pri2)}
+</style></head>
+<body>
+<div class="page">
+  <div class="hero">
+    <div class="badge" id="bd"><span id="bi">!</span></div>
+    <h1 id="t">这个网页打不开</h1>
+    <p class="sub" id="s">正在读取失败原因…</p>
+  </div>
+  <div class="card">
+    <div class="row"><span class="k">网址</span><span class="v mono" id="u">—</span></div>
+    <div class="row"><span class="k">原始错误</span><span class="v mono" id="e" style="color:var(--fg)">—</span></div>
+    <div class="row"><span class="k">中文说明</span><span class="v" id="m" style="color:var(--fg);font-size:clamp(11.5px,3vw,13px);line-height:1.6">—</span></div>
+  </div>
+  <div class="acts">
+    <button class="btn p" id="r">重新加载</button>
+    <button class="btn s" id="fl" style="margin-top:10px">找可用地址</button>
+    <div class="find" id="fd"><b>找到这些能打开的地址</b><div id="flist"></div></div>
+    <button class="btn s" id="edtog">手动改网址</button>
+    <div class="ed" id="ed">
+      <b>改完点「打开」，只填域名也会自动补 http://</b>
+      <div class="edrow">
+        <input class="edinput" id="eu" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://example.com/">
+        <button class="edgo" id="ego">打开</button>
+      </div>
+    </div>
+    <button class="btn s" id="alt" style="display:none">换个协议再试</button>
+    <a class="btn s" href="abhome:">回到首页</a>
+  </div>
+  <div class="tips" id="tp"></div>
+</div>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var U = q.get('u') || '';
+  var D = q.get('d') || '';
+  var C = q.get('c') || '';
+  var K = q.get('k') || '';
+
+  var CL = {
+    warn:  ['#FFF1E3', '#DE7A15'],
+    error: ['#FFEBE9', '#DA3B3F'],
+    info:  ['#E9F0FF', '#2F6BFF'],
+    lock:  ['#F1ECFF', '#7345E0'],
+    gray:  ['#EEF0F4', '#6B7280']
+  };
+
+  var M = {
+    NAME_NOT_RESOLVED: ['找不到这个网站','这个网址的域名查不到对应的服务器地址，多半是网址有错，或者这个网站已经不在了。','warn','?',[
+      '检查网址有没有打错字，尤其是拼写和路径。',
+      '换个网络再试：从 Wi‑Fi 切到移动数据，或者反过来。',
+      '如果是从别的 App 或聊天里点进来的，这个链接可能已经失效。'
+    ]],
+    NAME_RESOLUTION_FAILED: ['找不到这个网站','域名解析失败，本机拿不到这个站点的服务器地址。','warn','?',[
+      '检查网址拼写。',
+      '切换网络后重试。',
+      '如果开了 VPN 或代理，先关掉再试。'
+    ]],
+    INTERNET_DISCONNECTED: ['手机没有联网','当前设备没有可用的网络连接，网页自然加载不出来。','gray','×',[
+      '打开移动数据或连接 Wi‑Fi。',
+      '检查是不是开了飞行模式。',
+      '如果是公共 Wi‑Fi，可能需要先在浏览器里完成登录验证。'
+    ]],
+    CONNECTION_REFUSED: ['服务器拒绝连接','服务器还在，但它拒绝接受这次访问请求，通常是端口不对或站点做了来源限制。','error','!',[
+      '稍等一会儿再点重新加载。',
+      '确认网址的端口和路径是否完整。',
+      '部分站点会拒绝非官方 App 的访问，可以改用系统浏览器打开。'
+    ]],
+    CONNECTION_TIMED_OUT: ['连接超时','等了太久也没等到服务器回应，通常是网络太慢或服务器繁忙。','warn','⏱',[
+      '检查当前网速，切换网络后重试。',
+      '这个站点可能正在维护或负载过高，过几分钟再试。'
+    ]],
+    TIMED_OUT: ['连接超时','等待服务器响应超时。','warn','⏱',[
+      '切换网络后重新加载。',
+      '稍后再试。'
+    ]],
+    ADDRESS_UNREACHABLE: ['地址不可达','这个地址当前从你的网络走不到。','warn','?',[
+      '切换网络后重试。',
+      '确认这个站点是否对你所在地区开放。'
+    ]],
+    CONNECTION_CLOSED: ['连接被中断','服务器在传输途中把连接断开了，页面只收到一半内容。','error','!',[
+      '点重新加载再试一次。',
+      '如果反复中断，可能是网络链路不稳定或站点限流。'
+    ]],
+    CONNECTION_RESET: ['连接被重置','连接被中途重置，常见于网络抖动或中间设备干预。','error','!',[
+      '重新加载。',
+      '切换网络后重试。'
+    ]],
+    EMPTY_RESPONSE: ['服务器没有返回内容','连接建立了，但服务器一个字节都没返回。','error','!',[
+      '重新加载。',
+      '稍后再试，可能是站点临时故障。'
+    ]],
+    TOO_MANY_REDIRECTS: ['跳转次数过多','这个链接在不断自我跳转，转了好几圈也没落到真正的页面，常见于「跳 App」中间页循环。','warn','↻',[
+      '点回首页，改从站点首页自己找入口。',
+      '把长链接里的跳转参数去掉后再试。'
+    ]],
+    UNKNOWN_URL_SCHEME: ['这个链接不能用浏览器打开','它指向的是某个 App 的专用协议，不是网页。','info','!',[
+      '如果本机装了对应的 App，点链接一般会自动唤起。',
+      '没有对应 App 时，这类链接在浏览器里打不开是正常的。'
+    ]],
+    HTTP_RESPONSE_CODE_FAILURE: ['网站拒绝访问','站点只给登录用户或它自家的 App 看内容，浏览器拿到的是一张空页。','info','!',[
+      '改用系统浏览器打开，通常就能看到正文。',
+      '如果必须登录，先在网页版登录后再来。'
+    ]],
+    ABORTED: ['加载被中断','这次请求被取消了，可能是你点了别的链接，或者页面自己中断了加载。','gray','×',[
+      '点重新加载。'
+    ]],
+    BLOCKED_BY_CLIENT: ['被拦截规则挡住了','这次请求在发出之前就被拦下了。','gray','×',[
+      '检查是否有拦截类设置处于开启状态。',
+      '点重新加载再试。'
+    ]],
+    FILE_NOT_FOUND: ['本地页面不存在','要打开的本地文件没找到。','gray','?',[
+      '回到首页重新进入。'
+    ]],
+    CACHE_MISS: ['需要重新加载一次','这个页面需要重新提交请求才能取到内容。','gray','↻',[
+      '点重新加载。'
+    ]],
+    SSL_PROTOCOL_ERROR: ['加密连接失败','和服务器协商加密时出错，可能是对方只支持很旧的加密方式。','lock','🔒',[
+      '换用 http 协议再试（如果站点支持）。',
+      '这个站点可能已经不再维护。'
+    ]]
+  };
+
+  var MK = '';
+
+  /* 原始错误码 → 大白话中文释义 */
+  var W = {
+    NAME_NOT_RESOLVED: '域名解析失败：DNS 查不到这个域名对应的 IP 地址，可能是域名写错、域名已注销，或者这台设备的 DNS 出了问题。',
+    NAME_RESOLUTION_FAILED: '域名解析失败：本机没能把这个域名翻译成服务器的 IP 地址，请求因此没有发出去。',
+    INTERNET_DISCONNECTED: '设备当前没有可用的网络连接，请求根本没离开手机，属于联网状态问题。',
+    CONNECTION_REFUSED: '域名已经解析到服务器，但服务器明确拒绝了这个端口上的连接，通常是服务没开或做了来源限制。',
+    CONNECTION_TIMED_OUT: '连接超时：请求发出后一直等不到服务器回应，链路丢包或服务器繁忙都会导致这种情况。',
+    TIMED_OUT: '等待服务器响应超过了浏览器允许的时限，超时后主动放弃。',
+    ADDRESS_UNREACHABLE: '这个服务器地址在当前网络的路由里走不到，一般是路由或运营商层面拦截。',
+    CONNECTION_CLOSED: '连接被对端异常关掉了，页面只收到不完整的内容。',
+    CONNECTION_RESET: '连接被强制重置（收到 RST），多由中间网络设备或对端主动掐断引起。',
+    EMPTY_RESPONSE: 'TCP 连接已经建好，但服务器一个字节都没返回就断开，站点进程可能异常。',
+    TOO_MANY_REDIRECTS: '页面跳转次数超过了浏览器上限，形成了循环重定向，常见于「跳 App」中间页来回绕。',
+    UNKNOWN_URL_SCHEME: '链接用的协议不是网页协议（http/https），浏览器内核不认识，因此无法加载。',
+    HTTP_RESPONSE_CODE_FAILURE: '服务器返回了 4xx 或 5xx 错误状态码，正文是空的，站点拒绝了这次访问。',
+    ABORTED: '这次请求被主动取消，通常是你切换了页面或页面自己中断了加载。',
+    BLOCKED_BY_CLIENT: '请求在本地就被拦截规则挡住了，根本没发到网络上。',
+    FILE_NOT_FOUND: '要打开的本地文件在指定路径上不存在。',
+    CACHE_MISS: '本地缓存里没有这个页面，需要重新向服务器请求一次。',
+    SSL_PROTOCOL_ERROR: 'TLS 握手阶段协议协商失败，双方缺少共同支持的加密套件。',
+    'SSL_*': '加密连接建立失败：证书过期、证书链不完整或系统时间不对，都会让浏览器不信任这个站点。'
+  };
+
+  function pick(){
+    var d = (D || '') + ' ' + (C || '');
+    var keys = Object.keys(M);
+    for (var i = 0; i < keys.length; i++){
+      if (d.indexOf(keys[i]) >= 0) { MK = keys[i]; return M[keys[i]]; }
+    }
+    if (/SSL|CERT|TLS|HANDSHAKE/.test(d)) {
+      MK = 'SSL_*';
+      return ['加密连接有问题','和这个站点建立安全连接时失败了，可能是证书过期、证书链不完整，或者网络链路被中间设备干扰。','lock','🔒',[
+        '确认手机系统时间是否正确。',
+        '换一个网络再试。',
+        '如果确定这个站点可信，可以在证书提示里选择继续访问。'
+      ]];
+    }
+    if (/DNS|RESOLVE/.test(d)) { MK = 'NAME_NOT_RESOLVED'; return M.NAME_NOT_RESOLVED; }
+    if (/TIMEOUT|TIMED/.test(d)) { MK = 'CONNECTION_TIMED_OUT'; return M.CONNECTION_TIMED_OUT; }
+    return ['这个网页打不开','网络或网站服务器暂时没有响应，也可能是这个链接已经失效。','info','!',[
+      '先点重新加载试一次。',
+      '切换网络（Wi‑Fi 与移动数据互换）后再试。',
+      '如果一直不行，这个站点可能已经关闭。'
+    ]];
+  }
+
+  var r = pick();
+  var title = r[0], why = r[1], colKey = r[2], mark = r[3], tips = r[4];
+  var c = CL[colKey] || CL.info;
+
+  document.getElementById('t').textContent = title;
+  document.getElementById('s').textContent = why || '网络或网站服务器暂时没有响应';
+  var bd = document.getElementById('bd');
+  bd.style.background = c[0];
+  bd.style.color = c[1];
+  document.getElementById('bi').textContent = mark;
+
+  var uEl = document.getElementById('u');
+  if (U) {
+    uEl.textContent = U;
+    /* 网址过长时默认只占两行，点“展开”才看全文，别把首屏撑满 */
+    var ed = document.createElement('button');
+    ed.className = 'cp';
+    ed.textContent = '展开';
+    ed.style.display = 'none';
+    setTimeout(function(){
+      try {
+        if (uEl.scrollHeight > uEl.clientHeight + 2) {
+          ed.style.display = 'inline-block';
+          ed.onclick = function(){
+            var on = uEl.classList.toggle('open');
+            ed.textContent = on ? '收起' : '展开';
+          };
+        }
+      } catch(e){}
+    }, 60);
+    uEl.parentNode.appendChild(ed);
+
+    var cp = document.createElement('button');
+    cp.className = 'cp';
+    cp.textContent = '复制';
+    cp.onclick = function(){
+      try {
+        if (window.Android && Android.copyText) { Android.copyText(U); }
+        else { navigator.clipboard.writeText(U); }
+        cp.textContent = '已复制';
+        setTimeout(function(){ cp.textContent = '复制'; }, 1600);
+      } catch (e) { cp.textContent = '复制失败'; }
+    };
+    uEl.parentNode.appendChild(cp);
+  } else { uEl.textContent = '—'; }
+
+  document.getElementById('e').textContent = (D || C || '未知');
+  document.getElementById('m').textContent = W[MK] || '上面这项是浏览器内核返回的原始错误标识，用来定位故障原因。';
+
+  var tp = document.getElementById('tp');
+  if (tips && tips.length) {
+    tp.innerHTML = '<b>可以这样处理</b><ol>' + tips.map(function(x){ return '<li>' + x + '</li>'; }).join('') + '</ol>';
+  }
+
+  document.getElementById('r').onclick = function(){
+    if (U) { location.href = 'abretry:' + encodeURIComponent(U); }
+    else { location.href = 'abhome:'; }
+  };
+
+  /* 找可用地址：交给 App 去搜 + 逐个探活，结果回填 */
+  var fl = document.getElementById('fl');
+  var fd = document.getElementById('fd');
+  var ft = document.getElementById('ft');
+  var flist = document.getElementById('flist');
+  window.__AB_LIVE = function(d){
+    try {
+      fl.disabled = false;
+      fl.textContent = '再找一次';
+      fd.style.display = 'block';
+      flist.innerHTML = '';
+      var arr = (d && d.items) || [];
+      var bEl = fd.querySelector('b');
+      if (bEl) bEl.textContent = (arr.length ? '找到这些能打开的地址' : '这个域名的状态');
+      if (d && d.note) {
+        var nd = document.createElement('div');
+        nd.className = 'fq';
+        nd.style.color = '#5b6675';
+        nd.style.lineHeight = '1.7';
+        nd.style.fontSize = '10px';
+        nd.textContent = d.note;
+        flist.appendChild(nd);
+      } else if (d && d.q) {
+        var qd = document.createElement('div');
+        qd.className = 'fq';
+        qd.textContent = '查询线索「' + d.q + '」' + (arr.length ? '，下面每条都实测能打开' : '');
+        flist.appendChild(qd);
+      }
+      if (!arr.length && !(d && d.note)) {
+        var em = document.createElement('div');
+        em.className = 'fq';
+        em.textContent = '没找到能直接打开的地址。下面这个可以去搜索引擎自己翻。';
+        flist.appendChild(em);
+      }
+      /* 结果按域名去重展示 */
+      var seen = {};
+      arr.forEach(function(it){
+        var u = it[0], t = it[1] || u;
+        var hh = '';
+        try { hh = new URL(u).hostname; } catch(e){}
+        if (seen[hh]) return;
+        seen[hh] = 1;
+        var row = document.createElement('div');
+        row.className = 'fi';
+        var d1 = document.createElement('div'); d1.className = 'h'; d1.textContent = hh;
+        var d2 = document.createElement('div'); d2.className = 't'; d2.textContent = t;
+        row.appendChild(d1); row.appendChild(d2);
+        row.onclick = function(){
+          try { if (window.Android && Android.openUrl) Android.openUrl(u); else location.href = u; }
+          catch(e3) { location.href = u; }
+        };
+        flist.appendChild(row);
+      });
+      if (d && d.search) {
+        var srow = document.createElement('div');
+        srow.className = 'fi';
+        var s1 = document.createElement('div'); s1.className = 'h'; s1.textContent = '用搜索继续找（百度）';
+        var s2 = document.createElement('div'); s2.className = 't'; s2.textContent = '在搜索结果里翻一翻，看看有没有别人贴的新地址。';
+        srow.appendChild(s1); srow.appendChild(s2);
+        srow.onclick = function(){
+          try { if (window.Android && Android.openUrl) Android.openUrl(d.search); else location.href = d.search; }
+          catch(e4) { location.href = d.search; }
+        };
+        flist.appendChild(srow);
+      }
+    } catch(e){}
+  };
+  fl.onclick = function(){
+    try {
+      if (!window.Android || !Android.findLive) { fl.textContent = '稍后再点一次'; return; }
+      fl.disabled = true;
+      fl.textContent = '正在查找可用地址…';
+      var h = '';
+      try { h = new URL(U).hostname; } catch(e){}
+      Android.findLive(U || '', h, K);
+    } catch(e) { fl.textContent = '查找失败'; fl.disabled = false; }
+  };
+
+  /* 手动改网址：点一下展开，改完直接打开；域名不全就补 http:// */
+  (function(){
+    var tog = document.getElementById('edtog');
+    var box = document.getElementById('ed');
+    var inp = document.getElementById('eu');
+    var go = document.getElementById('ego');
+    if (!tog || !box || !inp || !go) return;
+    if (U) inp.value = U;
+    tog.onclick = function(){
+      var show = box.style.display === 'block';
+      box.style.display = show ? 'none' : 'block';
+      tog.textContent = show ? '手动改网址' : '收起手动改网址';
+      // 页面本身已到底、没多余空间可滚，所以先垫一段底部留白，把输入框顶到键盘上方
+      document.body.style.paddingBottom = show ? '' : Math.round(window.innerHeight * 0.6) + 'px';
+      if (!show) {
+        setTimeout(function(){ try { box.scrollIntoView({block: 'center'}); } catch(e){} }, 30);
+        setTimeout(function(){
+          try { inp.focus(); } catch(e){}
+          setTimeout(function(){ try { box.scrollIntoView({block: 'center'}); } catch(e){} }, 250);
+        }, 700);
+      } else {
+        try { inp.blur(); } catch(e){}
+        window.scrollTo(0, 0);
+      }
+    };
+    // 键盘弹起不会触发 resize（页面由 adjustPan 处理），故不依赖该事件
+    go.onclick = function(){
+      var v = (inp.value || '').replace(/\s+/g, '');
+      if (!v) return;
+      if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+      try {
+        if (window.Android && Android.openUrl) Android.openUrl(v);
+        else location.href = 'abretry:' + encodeURIComponent(v);
+      } catch(e) { location.href = 'abretry:' + encodeURIComponent(v); }
+    };
+    inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') { go.onclick(); } });
+  })();
+
+  var alt = document.getElementById('alt');
+  if (U && /^https?:\/\//i.test(U)) {
+    alt.style.display = 'flex';
+    alt.textContent = U.slice(0, 5).toLowerCase() === 'https' ? '改用 http 打开' : '改用 https 打开';
+    alt.onclick = function(){
+      var v = U.slice(0, 5).toLowerCase() === 'https'
+        ? 'http://' + U.slice(8) : 'https://' + U.slice(7);
+      location.href = 'abretry:' + encodeURIComponent(v);
+    };
+  }
+})();
+</script></body></html>

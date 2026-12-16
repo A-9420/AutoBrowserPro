@@ -1,0 +1,602 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_app_gradient">
+
+    <!-- 页面区：上下留出悬浮栏的位置 -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:paddingLeft="6dp"
+        android:paddingRight="6dp"
+        android:paddingTop="66dp"
+        android:paddingBottom="78dp">
+
+        <WebView
+            android:id="@+id/web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#FFFFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/tr_cover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="#FFF7F9FC"
+            android:visibility="gone"
+            android:clickable="true"
+            android:focusable="true">
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleSmall"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:indeterminateTint="#FF7B92FF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="正在翻译成中文…"
+                android:textSize="12sp"
+                android:textColor="#FF7C8794" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <ProgressBar
+        android:id="@+id/progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_gravity="top"
+        android:layout_marginLeft="24dp"
+        android:layout_marginRight="24dp"
+        android:layout_marginTop="61dp"
+        android:max="100"
+        android:progressTint="#FF5B8CFF" />
+
+    <!-- 悬浮玻璃顶栏 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_gravity="top"
+        android:layout_marginLeft="10dp"
+        android:layout_marginRight="10dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/ui_glass_top"
+        android:elevation="8dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp">
+
+        <TextView
+            android:id="@+id/btn_star"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="★"
+            android:textSize="16sp"
+            android:textColor="#FFB9CBFF" />
+
+        <EditText
+            android:id="@+id/url"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="36dp"
+            android:layout_marginLeft="2dp"
+            android:layout_marginRight="2dp"
+            android:background="@drawable/ui_glass_url"
+            android:paddingLeft="13dp"
+            android:paddingRight="13dp"
+            android:singleLine="true"
+            android:imeOptions="actionGo"
+            android:textSize="12.5sp"
+            android:textColor="#FFF2F6FF"
+            android:textColorHint="#FF6F7C93"
+            android:ellipsize="end"
+            android:hint="输入网址，或直接搜索"
+            android:inputType="textUri" />
+
+        <TextView
+            android:id="@+id/btn_go"
+            android:layout_width="26dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="▶"
+            android:textSize="10sp"
+            android:textColor="#FF8FA6C8" />
+
+        <TextView
+            android:id="@+id/btn_reload"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="⟳"
+            android:textSize="17sp"
+            android:textColor="#FFE4ECFF" />
+
+        <TextView
+            android:id="@+id/btn_menu"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="⋮"
+            android:textSize="16sp"
+            android:textColor="#FFE4ECFF" />
+    </LinearLayout>
+
+    <!-- 悬浮玻璃底栏 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="62dp"
+        android:layout_gravity="bottom"
+        android:layout_marginLeft="10dp"
+        android:layout_marginRight="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="@drawable/ui_glass_bottom"
+        android:elevation="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp">
+
+        <LinearLayout
+            android:id="@+id/btn_back"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="54dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/ui_nav_item">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="24dp"
+                android:scaleType="center"
+                android:src="@drawable/bottombar_backward_normal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="后退"
+                android:textSize="9sp"
+                android:textColor="#FFA9B6C8" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/btn_fwd"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="54dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/ui_nav_item">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="24dp"
+                android:scaleType="center"
+                android:src="@drawable/bottombar_previous_normal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="前进"
+                android:textSize="9sp"
+                android:textColor="#FFA9B6C8" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/btn_wins"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="54dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/ui_nav_item">
+
+            <FrameLayout
+                android:layout_width="36dp"
+                android:layout_height="24dp">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:scaleType="center"
+                    android:src="@drawable/bottombar_multinum_normal" />
+
+                <TextView
+                    android:id="@+id/win_badge"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="right|top"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:background="@drawable/ui_badge_dot"
+                    android:text="1"
+                    android:textSize="8sp"
+                    android:textColor="#FFFFFFFF" />
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="窗口"
+                android:textSize="9sp"
+                android:textColor="#FFA9B6C8" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/btn_list"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="54dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/ui_nav_item">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="24dp"
+                android:scaleType="center"
+                android:src="@drawable/bottombar_menu" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="菜单"
+                android:textSize="9sp"
+                android:textColor="#FFA9B6C8" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/btn_zd"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="54dp"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="@drawable/ui_nav_item">
+
+            <ImageView
+                android:layout_width="26dp"
+                android:layout_height="24dp"
+                android:alpha="0.95"
+                android:scaleType="center"
+                android:src="@drawable/bottombar_home_normal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="脚本"
+                android:textSize="9sp"
+                android:textColor="#FFA9B6C8" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 运行日志：浮在底栏上方 -->
+    <TextView
+        android:id="@+id/log"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginLeft="16dp"
+        android:layout_marginRight="16dp"
+        android:layout_marginBottom="80dp"
+        android:visibility="gone"
+        android:maxLines="3"
+        android:gravity="bottom|left"
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp"
+        android:background="@drawable/ui_log_glass"
+        android:text=""
+        android:textColor="#FFB9CBFF"
+        android:textSize="10sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="0dp" />
+
+    <!-- 右侧脚本面板 -->
+    <FrameLayout
+        android:id="@+id/panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="right"
+        android:background="@drawable/ui_panel_bg">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingLeft="0dp"
+            android:paddingRight="0dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="8dp">
+
+            <LinearLayout
+                android:id="@+id/panel_global"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="6dp"
+                android:paddingRight="6dp"
+                android:paddingBottom="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="16dp"
+                        android:gravity="center_vertical"
+                        android:text="全局"
+                        android:textSize="11.5sp"
+                        android:textColor="#FF7C8794"
+                        android:letterSpacing="0.06" />
+
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="4dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="66dp"
+                        android:layout_height="wrap_content"
+                        android:text="执行延迟"
+                        android:textSize="11.5sp"
+                        android:textColor="#FF8792A1" />
+
+                    <TextView
+                        android:id="@+id/gl_delay"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1500毫秒"
+                        android:textSize="11.5sp"
+                        android:textColor="#FFC9D3FF" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="4dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="66dp"
+                        android:layout_height="wrap_content"
+                        android:text="循环次数"
+                        android:textSize="11.5sp"
+                        android:textColor="#FF8792A1" />
+
+                    <TextView
+                        android:id="@+id/gl_loop"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1"
+                        android:textSize="11.5sp"
+                        android:textColor="#FFC9D3FF" />
+
+
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/gl_pre"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:textSize="10.5sp"
+                    android:textColor="#FFA9B6C8"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/gl_fail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:textSize="10.5sp"
+                    android:textColor="#FFA9B6C8"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#FF262C35" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginLeft="6dp"
+                android:layout_marginRight="6dp"
+                android:layout_marginTop="5dp"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/bg_script_bar"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:paddingTop="7dp"
+                android:paddingBottom="7dp">
+
+                <TextView
+                    android:id="@+id/script_title"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:text="脚本列表"
+                    android:textSize="11sp"
+                    android:textColor="#FFE8EEF7"
+                    android:letterSpacing="0.02" />
+
+                <TextView
+                    android:id="@+id/step_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textSize="10.5sp"
+                    android:textColor="#FF7B92FF" />
+            </LinearLayout>
+
+            <ListView
+                android:id="@+id/step_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:divider="#FF262C35"
+                android:dividerHeight="1dp"
+                android:scrollbars="none" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginTop="10dp"
+                android:background="#FF262C35" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:id="@+id/btn_run"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="34dp"
+                    android:gravity="center"
+                    android:text="执行"
+                    android:textSize="13.5sp"
+                    android:textColor="#FFD5DCE5"
+                    android:background="@drawable/ui_run" />
+
+                <TextView
+                    android:id="@+id/btn_load"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="34dp"
+                    android:layout_marginLeft="6dp"
+                    android:gravity="center"
+                    android:text="读取"
+                    android:textSize="13.5sp"
+                    android:textColor="#FFD5DCE5"
+                    android:background="@drawable/ui_ghost" />
+
+                <TextView
+                    android:id="@+id/btn_add"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="34dp"
+                    android:layout_marginLeft="6dp"
+                    android:gravity="center"
+                    android:text="添加"
+                    android:textSize="13.5sp"
+                    android:textColor="#FFD5DCE5"
+                    android:background="@drawable/ui_ghost" />
+
+                <TextView
+                    android:id="@+id/btn_more"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginLeft="6dp"
+                    android:gravity="center"
+                    android:text="⋮"
+                    android:textSize="16sp"
+                    android:textColor="#FFD5DCE5"
+                    android:background="@drawable/ui_ghost" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btn_panel_collapse"
+                android:layout_width="match_parent"
+                android:layout_height="22dp"
+                android:gravity="center"
+                android:text="收起脚本列表 ▼"
+                android:textSize="11sp"
+                android:textColor="#FF8792A1"
+                android:background="@drawable/ui_ghost" />
+
+            <TextView
+                android:id="@+id/btn_pause"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/btn_stop"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 右侧边缘 ZD -->
+    <TextView
+        android:id="@+id/panel_handle"
+        android:layout_width="30dp"
+        android:layout_height="58dp"
+        android:layout_gravity="right|bottom"
+        android:layout_marginBottom="86dp"
+        android:gravity="center"
+        android:text="Z\nD"
+        android:textSize="11sp"
+        android:textColor="#FFC9D3FF"
+        android:background="@drawable/ui_handle" />
+
+    <LinearLayout
+        android:id="@+id/rec_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="32dp"
+        android:layout_gravity="bottom|start"
+        android:layout_marginLeft="16dp"
+        android:layout_marginBottom="86dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/ui_rec_bg"
+        android:paddingLeft="12dp"
+        android:paddingRight="4dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/rec_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="● 录制中…"
+            android:textSize="11.5sp"
+            android:textColor="#FFFFFFFF" />
+
+        <TextView
+            android:id="@+id/rec_close"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:gravity="center"
+            android:text="✕"
+            android:textSize="12sp"
+            android:textColor="#FFFFFFFF" />
+    </LinearLayout>
+</FrameLayout>

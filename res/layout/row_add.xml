@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#FF2B323C" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:orientation="horizontal"
+        android:gravity="center">
+
+        <TextView
+            android:id="@+id/add_icon"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:background="@drawable/bg_step_num"
+            android:gravity="center"
+            android:text="+"
+            android:textSize="13sp"
+            android:textColor="#FFFFFFFF" />
+
+        <TextView
+            android:id="@+id/add_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
+            android:text="添加脚本"
+            android:textSize="11.5sp"
+            android:textColor="#FFDCE3EE" />
+    </LinearLayout>
+</LinearLayout>
