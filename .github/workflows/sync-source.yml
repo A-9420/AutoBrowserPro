@@ -12,14 +12,18 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Download full source
-        run: curl -L --fail --retry 3 --connect-timeout 15 --max-time 900 -o /tmp/ab-source.zip "https://aka.doubaocdn.com/s/4mw2zSYPK6"
-      - name: Unpack
-        run: unzip -q /tmp/ab-source.zip -d .
+      - name: Apply source patches
+        run: |
+          git apply patches/4.14.79-rest.patch
+          git apply patches/4.14.79-build.patch
+          git apply patches/4.14.79-ui.patch
+          git apply patches/4.14.79-layout.patch
+          git apply patches/4.14.79-update.patch
+          git apply patches/4.14.79-main.patch
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
