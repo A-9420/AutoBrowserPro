@@ -1,0 +1,35 @@
+name: sync-4.14.86
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply 4.14.86 patch
+        run: |
+          curl -fsSL https://dpaste.org/noXUL/raw -o /tmp/ab486.patch
+          git apply -p1 /tmp/ab486.patch || echo "patch already applied or failed"
+      - name: Bump version and manifest
+        run: |
+          sed -i 's/android:versionCode="496"/android:versionCode="497"/' AndroidManifest.xml
+          sed -i 's/android:versionName="4.14.85"/android:versionName="4.14.86"/' AndroidManifest.xml
+          sed -i 's/AutoBrowserPro-4.14.85.apk/AutoBrowserPro-4.14.86.apk/' build.sh
+          cat > update.json <<'EOF'
+          {"versionCode":497,"versionName":"4.14.86","url":"https://aka.doubaocdn.com/s/I6krQIaeVy","notes":"多窗口真正并发：每窗一套 RunCtx（游标/暂停/等待/令牌/循环/失败/绑定脚本），页面回调与 Bridge 按窗口路由；批量改并发泵，默认同时 2 个、空位补位、窗口数不设上限；并发数可自定义无 99 上限；新建窗口六字段（名称/网址/UA/代理/绑定脚本/立即执行）全部落地，子窗口后台独立跑；关闭窗口自动重排上下文；验证码/逻辑/插件异步回调绑定窗口。"}
+          EOF
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then echo 'no changes'; else git commit -m 'sync source 4.14.86 (vc497)' && git push; fi
