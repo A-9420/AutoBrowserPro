@@ -13954,20 +13954,18 @@ public class MainActivity extends Activity {
                注意：VISIBILITY_HIDDEN 需要 DOWNLOAD_WITHOUT_NOTIFICATION 权限，
                部分 ROM 没给权限会抛 SecurityException，必须退回普通通知，不能整单失败。 */
             long id;
+            /* 不再请求 VISIBILITY_HIDDEN(2)：部分 ROM 会直接抛 “Invalid value for visibility: 2”，
+               而且静默下载本来就不是必需。统一用系统允许的“完成时通知”；
+               个别 ROM 连这个值也挑，就退回最保守的 VISIBILITY_VISIBLE(0)。 */
+            DownloadManager.Request r = buildDownloadRequest(url, ua, mime, fn, sub);
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             try {
-                DownloadManager.Request r = buildDownloadRequest(url, ua, mime, fn, sub);
-                r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN);
                 id = dm.enqueue(r);
             } catch (SecurityException se) {
                 DownloadManager.Request r2 = buildDownloadRequest(url, ua, mime, fn, sub);
-                r2.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r2.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE);
                 id = dm.enqueue(r2);
-                logMsg("系统不允许静默下载，已改用普通通知继续下载");
-            } catch (IllegalArgumentException ie) {
-                DownloadManager.Request r2 = buildDownloadRequest(url, ua, mime, fn, sub);
-                r2.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                id = dm.enqueue(r2);
-                logMsg("当前系统不接受静默下载参数，已改用普通通知继续下载");
+                logMsg("系统限制了下载通知，已改为最保守模式继续下载");
             }
             clearFailedDownload();
             watchDownload(id, fn);
