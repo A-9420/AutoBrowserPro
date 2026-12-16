@@ -12,15 +12,23 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Apply 4.14.83 patches
+      - name: Fetch 4.14.84 patches
         run: |
-          for p in patches/4.14.83-*.patch; do
+          set -e
+          curl -fL --retry 2 --max-time 90 -o /tmp/m.patch "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/4acab688eed84315b782d74b5a10bdb6.patch?lk3s=8e244e95&rcl=20261216194136E8440B5826C20FFA5767&rrcfp=cb23d0ed&x-expires=1798026483&x-signature=4eP1ebuppTW4l9igdGOApSv64bQ%3D"
+          curl -fL --retry 2 --max-time 60 -o /tmp/r.patch "https://aka.doubaocdn.com/s/LKUjML9VnT"
+          curl -fL --retry 2 --max-time 60 -o /tmp/b.patch "https://aka.doubaocdn.com/s/wAfqnnPVtj"
+          head -c3 /tmp/m.patch | grep -- '---'
+          wc -c /tmp/m.patch /tmp/r.patch /tmp/b.patch
+      - name: Apply patches
+        run: |
+          set -e
+          for p in /tmp/m.patch /tmp/r.patch /tmp/b.patch; do
             if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
-            echo "apply $p"
             git apply "$p"
           done
       - name: Commit source
@@ -31,6 +39,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.83 (vc494) 新窗唯一标识"
+            git commit -m "sync source 4.14.84 (vc495) 标识中心"
             git push
           fi
