@@ -19,10 +19,10 @@ jobs:
       - name: Fetch 4.14.84 patches
         run: |
           set -e
-          curl -fL --retry 3 --max-time 90 -o /tmp/m.patch "https://filebin.net/auto84x7/main.patch"
-          curl -fL --retry 3 --max-time 60 -o /tmp/r.patch "https://filebin.net/auto84x7/rest.patch"
-          curl -fL --retry 3 --max-time 60 -o /tmp/b.patch "https://filebin.net/auto84x7/build.patch"
-          head -c3 /tmp/m.patch | grep -- '---'
+          curl -fL --retry 2 --max-time 60 -o /tmp/m.patch "https://dpaste.org/1ZWxA/raw"
+          curl -fL --retry 2 --max-time 60 -o /tmp/r.patch "https://dpaste.org/xZO3f/raw"
+          curl -fL --retry 2 --max-time 60 -o /tmp/b.patch "https://dpaste.org/XS7xv/raw"
+          head -c7 /tmp/m.patch | grep -- 'diff --'
           wc -c /tmp/m.patch /tmp/r.patch /tmp/b.patch
       - name: Apply patches
         run: |
