@@ -12,11 +12,12 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Download full source
-        run: curl -L --fail --retry 3 -o /tmp/ab-source.zip "https://aka.doubaocdn.com/s/qJMMcUSkYk"
+        run: curl -L --fail --retry 3 --connect-timeout 15 --max-time 900 -o /tmp/ab-source.zip "https://aka.doubaocdn.com/s/4mw2zSYPK6"
       - name: Unpack
         run: unzip -q /tmp/ab-source.zip -d .
       - name: Commit source
@@ -27,6 +28,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.78 (vc489)"
+            git commit -m "sync source 4.14.79 (vc490)"
             git push
           fi
