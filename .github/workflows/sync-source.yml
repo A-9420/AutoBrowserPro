@@ -1,0 +1,32 @@
+name: sync-source
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Download full source
+        run: curl -L --fail --retry 3 -o /tmp/ab-source.zip "https://aka.doubaocdn.com/s/qJMMcUSkYk"
+      - name: Unpack
+        run: unzip -q /tmp/ab-source.zip -d .
+      - name: Commit source
+        run: |
+          git config user.name "AutoBrowserPro Sync"
+          git config user.email "sync@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "source unchanged"
+          else
+            git commit -m "sync source 4.14.78 (vc489)"
+            git push
+          fi
