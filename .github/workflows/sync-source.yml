@@ -18,11 +18,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Apply 4.14.82 patches
         run: |
-          curl -fL --retry 3 -o /tmp/rest.patch "https://aka.doubaocdn.com/s/AwaVh29Axk"
-          curl -fL --retry 3 -o /tmp/build.patch "https://aka.doubaocdn.com/s/N1fBpNJ4CZ"
-          curl -fL --retry 3 -o /tmp/main.patch "https://aka.doubaocdn.com/s/wAFageRgtf"
-          for p in /tmp/rest.patch /tmp/build.patch /tmp/main.patch; do
-            if [ "$(head -c3 "$p")" != "---" ]; then echo "bad patch $p"; head -c200 "$p"; exit 1; fi
+          for p in patches/4.14.82-*.patch; do
             if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
             echo "apply $p"
             git apply "$p"
