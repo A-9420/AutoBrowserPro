@@ -698,6 +698,11 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView v, String u, android.graphics.Bitmap icon) {
                 try { dg("PS " + u); } catch (Throwable ignored) { }
+                if (v != null && web != null && v != web) {
+                    int wi = winIndexOf(v);
+                    if (wi >= 0) setTabLoading(wi, true);
+                    return;
+                }
                 try { WebTranslate.setHost(android.net.Uri.parse(u).getHost()); } catch (Throwable ignored) { }
                 smartUa(u);
                 loadAt = System.currentTimeMillis();
@@ -714,6 +719,16 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView v, String u) {
+                if (v != null && web != null && v != web) {
+                    int wi = winIndexOf(v);
+                    if (wi >= 0) {
+                        if (u != null && !u.startsWith("about:")) tabUrls.set(wi, u);
+                        String tt = v.getTitle();
+                        if (wi < tabTitles.size()) tabTitles.set(wi, tt == null ? "" : tt);
+                        setTabLoading(wi, false);
+                    }
+                    return;
+                }
                 if (running && !waitingPage && !stepPending && u != null && !u.startsWith("about:") && !u.startsWith("file:")) {
                     logMsg("（提示）页面已被跳转，脚本继续在当前页面执行：" + u);
                 }
@@ -837,6 +852,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceError err) {
+                if (v != null && web != null && v != web) return;
                 /* 只有主文档失败才算真失败；图片/字体/统计脚本挂了不能动整页 */
                 if (req == null) return;
                 boolean mainFrame = true;
@@ -890,6 +906,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView v, int code, String desc, String failingUrl) {
+                if (v != null && web != null && v != web) return;
                 /* 旧版回调没有 isForMainFrame 可判断，系统会把子资源失败也丢进来；
                    旧代码就是在这里把整页替换成“这个网页打不开”，看起来就是网页全打不开。
                    这里只认「失败地址 == 当前主文档地址」的情况 */
@@ -910,6 +927,7 @@ public class MainActivity extends Activity {
             }
             @Override
             public void onProgressChanged(WebView v, int p) {
+                if (v != null && web != null && v != web) return;
                 ui.removeCallbacks(progressHide);
                 if (p >= 100) {
                     progress.setProgress(100);
@@ -7369,33 +7387,83 @@ public class MainActivity extends Activity {
         return vw;
     }
 
-    /** 单 WebView 模式下没有独立控件要销毁；保留方法只为不动调用方 */
+    /** 找到某个 WebView 对应的窗口下标，后台页回调只改自己那条记录 */
+    private int winIndexOf(WebView v) {
+        if (v == null) return -1;
+        for (int i = 0; i < winWebs.size(); i++) if (winWebs.get(i) == v) return i;
+        return -1;
+    }
+
+    /** 真正销毁一个窗口的 WebView，释放它的渲染内存 */
+    private void destroyWin(WebView vw) {
+        if (vw == null) return;
+        try { vw.onPause(); } catch (Throwable ignored) { }
+        try { vw.loadUrl("about:blank"); } catch (Throwable ignored) { }
+        try { vw.clearHistory(); } catch (Throwable ignored) { }
+        try { if (webHost != null) webHost.removeView(vw); } catch (Throwable ignored) { }
+        try { vw.destroy(); } catch (Throwable ignored) { }
+    }
+
+    /** 关掉某个窗口的 WebView；列表下标由调用方在删 tabUrls 时同步 */
     private void releaseWin(int idx) {
+        if (idx < 0 || idx >= winWebs.size()) return;
+        WebView vw = winWebs.remove(idx);
+        if (vw != null) {
+            if (vw == web) {
+                web = null;
+                if (!winWebs.isEmpty()) {
+                    web = winWebs.get(Math.min(idx, winWebs.size() - 1));
+                }
+            }
+            destroyWin(vw);
+        }
         winAlive.clear();
     }
 
-    /** 单 WebView 模式：不做保活裁剪，也没有额外控件可销毁 */
+    /** 不再按“最近 3 个”销毁：后台窗口保留页面和 JS，只把画面藏起来 */
     private void trimAlive() { }
 
-    /** 切窗口：回到旧版单 WebView 行为，只换页面，绝不新建 WebView（新建才是发热源） */
+    /**
+     * 切窗口：每个窗口一个独立 WebView。
+     * 后台只 setVisibility(GONE)，绝不 onPause、绝不 loadUrl 重载——
+     * 这是原版 3.4.1 的做法：页面一直活着，切回来还是原位置，后台 JS 定时器也不停。
+     */
     private void activateTab(final int idx, final String url) {
         if (idx < 0 || idx >= tabUrls.size()) return;
+        WebView nv = ensureWin(idx);
+        if (nv == null) return;
+        WebView old = web;
+        if (old != null && old != nv) {
+            try { old.setVisibility(View.GONE); } catch (Throwable ignored) { }
+        }
+        web = nv;
         tabCur = idx;
+        try { nv.setVisibility(View.VISIBLE); } catch (Throwable ignored) { }
         updateWinBadge();
         refreshNav();
         curUrl = tabUrls.get(idx);
         curTitle = idx < tabTitles.size() ? tabTitles.get(idx) : "";
         apiSetUrl(curUrl);
         String target = (url == null || url.length() == 0) ? tabUrls.get(idx) : url;
-        try { web.loadUrl(target); } catch (Throwable ignored) { }
+        String now = null;
+        try { now = nv.getUrl(); } catch (Throwable ignored) { }
+        if (target != null && target.length() > 0 && !target.equals(now)) {
+            try { nv.loadUrl(target); } catch (Throwable ignored) { }
+        }
+        try { injectBridge(); } catch (Throwable ignored) { }
     }
 
-    /** 全部窗口收拢成一个：单 WebView 只需清空列表并回首页 */
+    /** 全部窗口收拢成一个：保留当前页，其它真正销毁 */
     private void resetWindows(String url) {
+        for (int i = 0; i < winWebs.size(); i++) {
+            WebView vw = winWebs.get(i);
+            if (vw != null && vw != web) destroyWin(vw);
+        }
         winWebs.clear();
+        if (web != null) winWebs.add(web);
         winAlive.clear();
         tabCur = 0;
-        try { web.loadUrl(url); } catch (Throwable ignored) { }
+        try { if (web != null) web.loadUrl(url); } catch (Throwable ignored) { }
         updateWinBadge();
     }
 
@@ -15742,7 +15810,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        web.onResume();
+        for (int i = 0; i < winWebs.size(); i++) {
+            WebView vw = winWebs.get(i);
+            if (vw != null) { try { vw.onResume(); } catch (Throwable ignored) { } }
+        }
         // 离开超过 30 分钟：网页大概率已被系统回收，提前说一声，免得以为是脚本卡了
         if (bgAtMs > 0) {
             long gone = System.currentTimeMillis() - bgAtMs;
@@ -15768,7 +15839,10 @@ public class MainActivity extends Activity {
         bgAtMs = System.currentTimeMillis();
         // 退到后台就把内存里的脚本、设置落盘，避免被系统直接杀掉时丢改动
         try { saveData(); } catch (Throwable ignored) { }
-        web.onPause();
+        for (int i = 0; i < winWebs.size(); i++) {
+            WebView vw = winWebs.get(i);
+            if (vw != null) { try { vw.onPause(); } catch (Throwable ignored) { } }
+        }
         super.onPause();
     }
 
