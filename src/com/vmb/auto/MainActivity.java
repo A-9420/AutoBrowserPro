@@ -68,6 +68,11 @@ public class MainActivity extends Activity {
     private FrameLayout webHost;
     private final java.util.ArrayList<WebView> winWebs = new java.util.ArrayList<WebView>();
     private final java.util.ArrayList<Integer> winAlive = new java.util.ArrayList<Integer>();
+    /** 4.14.88 每窗 Cookie 容器：与 tabUrls 一一对应 */
+    private final java.util.ArrayList<WinCookieJar> winJars = new java.util.ArrayList<WinCookieJar>();
+    /** 该窗口是否需要用系统 CookieManager 回灌一次（首次导航 / 表单 POST 之后） */
+    private final java.util.ArrayList<Boolean> winCookieSeed = new java.util.ArrayList<Boolean>();
+    private boolean cookieIsolation = true;
     private View trCover;
     private Runnable trCoverKill;
     private Runnable trEarly;
@@ -482,6 +487,8 @@ public class MainActivity extends Activity {
         showIncomplete = p.getBoolean("show_incomplete", false);
         redirectWait = p.getBoolean("redirect_wait", true);
         forbidRedirect = p.getBoolean("forbid_redirect", false);
+        cookieIsolation = p.getBoolean("cookie_iso", true);
+        loadWinCookieJars();
     }
 
     /** 原版 night.css 的效果：整页反色 + 图片二次反色，不破坏网页逻辑 */
@@ -817,21 +824,43 @@ public class MainActivity extends Activity {
 
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest req) {
+                int wpi = winIndexOf(v);
+                String url = req.getUrl() == null ? "" : req.getUrl().toString();
+                String method = req.getMethod() == null ? "GET" : req.getMethod().toUpperCase(Locale.US);
                 try {
+                    if (cookieIsolation && wpi >= 0) {
+                        ensureJarSlots();
+                        if (!"GET".equals(method)) {
+                            /* 表单/XHR POST 拿不到 body，交给 WebView；登录类请求 1.5 秒后回灌 Cookie */
+                            String lu = url == null ? "" : url.toLowerCase(Locale.US);
+                            if (req.isForMainFrame() || lu.contains("login") || lu.contains("signin")
+                                    || lu.contains("passport") || lu.contains("auth") || lu.contains("sso")) {
+                                if (wpi < winCookieSeed.size()) winCookieSeed.set(wpi, Boolean.TRUE);
+                                scheduleSeedJar(wpi, v == null ? url : v.getUrl());
+                            }
+                        } else if (req.isForMainFrame() && url.startsWith("http")) {
+                            String ck = jarOf(wpi).headerFor(url);
+                            if (ck.length() > 0) {
+                                android.webkit.WebResourceResponse cr = cookieFetch(req, wpi,
+                                        v == null ? "" : v.getSettings().getUserAgentString());
+                                if (cr != null) return cr;
+                            } else {
+                                if (wpi < winCookieSeed.size()) winCookieSeed.set(wpi, Boolean.TRUE);
+                            }
+                        }
+                    }
                     /* 优先用本窗口绑定的代理（新建窗口时填的 window_proxy），否则用全局代理 */
                     String winProxy = "";
                     try {
-                        int wpi = winIndexOf(v);
                         RunCtx wpc = wpi >= 0 ? ctxOf(wpi) : null;
                         if (wpc != null && wpc.proxy != null) winProxy = wpc.proxy.trim();
                     } catch (Throwable ignored) { }
                     if (winProxy.length() > 0 || proxyOn()) {
-                        android.webkit.WebResourceResponse pr = proxyFetch(req, winProxy);
+                        android.webkit.WebResourceResponse pr = proxyFetch(req, winProxy, wpi);
                         if (pr != null) return pr;
                     }
                 } catch (Throwable ignored) { }
                 try {
-                    String url = req.getUrl() == null ? "" : req.getUrl().toString();
                     if (devMode) ringAdd(devNet, req.getMethod() + "  " + url);
                     String host = req.getUrl() == null ? null : req.getUrl().getHost();
                     // 知乎专栏：直接地址栏访问没有 Referer，服务端一律回 403 空页。补上来源头再取一次。
@@ -911,6 +940,10 @@ public class MainActivity extends Activity {
                         String tt = v.getTitle();
                         if (wi < tabTitles.size()) tabTitles.set(wi, tt == null ? "" : tt);
                         setTabLoading(wi, false);
+                        if (cookieIsolation && wi < winCookieSeed.size() && winCookieSeed.get(wi).booleanValue()) {
+                            seedJarFromGlobal(wi, u);
+                            winCookieSeed.set(wi, Boolean.FALSE);
+                        }
                         applyNightTo(v);
                         injectWinFp(v, wi);
                         routeCtxPageFinished(wi, u);
@@ -938,6 +971,11 @@ public class MainActivity extends Activity {
                     if (!urlBar.hasFocus()) apiSetUrl(u);
                 }
                 setTabLoading(tabCur, false);
+                if (cookieIsolation) {
+                    /* 当前窗的页面完成时，系统 CookieManager 基本就是它的登录态；抓进本窗容器 */
+                    seedJarFromGlobal(tabCur, u);
+                    if (tabCur < winCookieSeed.size()) winCookieSeed.set(tabCur, Boolean.FALSE);
+                }
                 applyNightTo(v);
                 injectBridge();
                 injectWinFp(vw, tabCur);
@@ -7391,6 +7429,8 @@ public class MainActivity extends Activity {
             { "禁用系统休眠", "脚本运行期间保持网络唤醒，锁屏也不断", "no_sleep", "sw", "系统" },
             { "离开模式", "主界面 5 分钟无操作自动收起，脚本照跑", "leave_mode", "swT", "系统" },
             { "展示加载不全页面", "网络差时保留半截页面，不跳本地错误页", "show_incomplete", "swT", "系统" },
+            { "每窗 Cookie 隔离", "同一网站多窗口各自保存登录态，切窗自动切换", "cookie_iso", "swT", "系统" },
+            { "窗口 Cookie 容器", "查看每个窗口的 Cookie 数量，可单独清空", "cookie_pool", "act", "工具" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
             { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
@@ -7675,6 +7715,7 @@ public class MainActivity extends Activity {
         if ("trans_page".equals(key)) { closeSettings(); translatePage(false); return; }
         if ("ua".equals(key)) uaDialog();
         else if ("uacenter".equals(key)) { closeSettings(); uaCenterDialog(); }
+        else if ("cookie_pool".equals(key)) { showCookiePool(); }
         else if ("clear".equals(key)) {
             try {
                 web.clearCache(true);
@@ -7725,6 +7766,12 @@ public class MainActivity extends Activity {
                 nightMode = on;
                 applyNightToAll();
                 Toast.makeText(this, on ? "夜间模式已开启（所有窗口即时生效）" : "夜间模式已关闭", Toast.LENGTH_SHORT).show();
+            } else if ("cookie_iso".equals(key)) {
+                cookieIsolation = on;
+                saveWinCookieJars();
+                Toast.makeText(this, on ? "每窗 Cookie 隔离已开启：切窗会按本窗容器切换登录态"
+                        : "已关闭 Cookie 隔离：所有窗口共用系统 Cookie", Toast.LENGTH_LONG).show();
+                if (on && web != null) { try { web.reload(); } catch (Throwable ignored) { } }
             } else if ("gesture".equals(key)) {
                 gestureOn = on;
                 Toast.makeText(this, on ? "手势已开启：网页内左滑后退、右滑前进" : "手势已关闭", Toast.LENGTH_SHORT).show();
@@ -7856,7 +7903,10 @@ public class MainActivity extends Activity {
         java.util.ArrayList<Boolean> ls = new java.util.ArrayList<Boolean>();
         java.util.ArrayList<String> as = new java.util.ArrayList<String>();
         java.util.ArrayList<Boolean> lk = new java.util.ArrayList<Boolean>();
+        java.util.ArrayList<WinCookieJar> js = new java.util.ArrayList<WinCookieJar>();
+        java.util.ArrayList<Boolean> seeds = new java.util.ArrayList<Boolean>();
         ensureUaSlots();
+        ensureJarSlots();
         for (Integer o : ord) {
             int i = o.intValue();
             us.add(tabUrls.get(i));
@@ -7864,12 +7914,17 @@ public class MainActivity extends Activity {
             ls.add(Boolean.valueOf(i < tabLoading.size() ? tabLoading.get(i).booleanValue() : false));
             as.add(i < tabUas.size() ? tabUas.get(i) : "");
             lk.add(Boolean.valueOf(uaLocked(i)));
+            js.add(jarOf(i));
+            seeds.add(Boolean.valueOf(i < winCookieSeed.size() && winCookieSeed.get(i).booleanValue()));
         }
         tabUrls.clear(); tabUrls.addAll(us);
         tabTitles.clear(); tabTitles.addAll(ts);
         tabLoading.clear(); tabLoading.addAll(ls);
         tabUas.clear(); tabUas.addAll(as);
         tabUaLock.clear(); tabUaLock.addAll(lk);
+        winJars.clear(); winJars.addAll(js);
+        winCookieSeed.clear(); winCookieSeed.addAll(seeds);
+        saveWinCookieJars();
         tabCur = 0;
         if (cur != null) { for (int k = 0; k < tabUrls.size(); k++) if (cur.equals(tabUrls.get(k))) { tabCur = k; break; } }
         updateWinBadge();
@@ -7940,6 +7995,9 @@ public class MainActivity extends Activity {
                 if (idx < tabUas.size()) tabUas.remove(idx);
                 if (idx < tabUaLock.size()) tabUaLock.remove(idx);
                 if (idx < tabLoading.size()) tabLoading.remove(idx);
+                if (idx < winJars.size()) winJars.remove(idx);
+                if (idx < winCookieSeed.size()) winCookieSeed.remove(idx);
+                saveWinCookieJars();
                 // 原来只夹了一下上界：关掉当前窗口前面的窗口时下标不左移，会把「别的窗口」当当前
                 boolean closedCur = idx == was;
                 if (idx < was) tabCur = was - 1;
@@ -8194,6 +8252,148 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 4.14.88 窗口 Cookie 容器池：每窗独立，可单独清空，也可全部清空 */
+    private void showCookiePool() {
+        ensureJarSlots();
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(roundBox(0xFF262A31, 0, dp(13)));
+        card.setPadding(dp(4), dp(4), dp(4), dp(6));
+
+        TextView title = new TextView(this);
+        title.setText("窗口 Cookie 容器池");
+        title.setTextSize(16f);
+        title.setTextColor(0xFFF5F7FA);
+        title.setPadding(dp(14), dp(12), dp(14), dp(4));
+        card.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText(cookieIsolation ? "隔离已开启：每个窗口各自保存登录态" : "隔离已关闭：所有窗口共用系统 Cookie");
+        sub.setTextSize(11f);
+        sub.setTextColor(cookieIsolation ? 0xFF9FD8A4 : 0xFFFFC46B);
+        sub.setPadding(dp(14), 0, dp(14), dp(8));
+        card.addView(sub);
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        for (int i = 0; i < Math.max(1, tabUrls.size()); i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(9), dp(8), dp(9));
+            row.setBackgroundDrawable(roundBox(i == tabCur ? 0xFF324A6B : 0xFF2F3542, 0, dp(8)));
+
+            TextView no = new TextView(this);
+            no.setText(String.valueOf(i + 1));
+            no.setTextSize(11);
+            no.setTextColor(0xFFFFFFFF);
+            no.setGravity(Gravity.CENTER);
+            no.setBackgroundDrawable(roundBox(i == tabCur ? 0xFF3D7BFF : 0xFF555861, 0, dp(12)));
+            row.addView(no, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView name = new TextView(this);
+            String ti = i < tabTitles.size() ? tabTitles.get(i) : "";
+            String host = i < tabUrls.size() ? tabHost(tabUrls.get(i)) : "新窗口";
+            name.setText((ti.length() > 0 ? ti : host) + " · " + uaShortLabel(i));
+            name.setTextSize(12f);
+            name.setTextColor(0xFFEDF1F7);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(name);
+            TextView meta = new TextView(this);
+            meta.setText("Cookie " + jarSummary(i) + " · " + fpShort(i));
+            meta.setTextSize(9.5f);
+            meta.setTextColor(0xFF8E9AA9);
+            meta.setSingleLine(true);
+            col.addView(meta);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+            clp.leftMargin = dp(8);
+            row.addView(col, clp);
+
+            TextView clr = new TextView(this);
+            clr.setText("清空");
+            clr.setTextSize(11.5f);
+            clr.setTextColor(0xFFFF8B8B);
+            clr.setGravity(Gravity.CENTER);
+            clr.setPadding(dp(10), 0, dp(10), 0);
+            clr.setBackgroundDrawable(roundBox(0x332F6BFF, 0, dp(12)));
+            row.addView(clr, new LinearLayout.LayoutParams(-2, dp(30)));
+            clr.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    clearWindowCookies(idx);
+                    dlg.dismiss();
+                    showCookiePool();
+                }
+            });
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.topMargin = dp(4);
+            list.addView(row, rlp);
+        }
+        card.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(330), (int) (getResources().getDisplayMetrics().heightPixels * 0.45f))));
+
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(dp(10), dp(6), dp(10), dp(4));
+        TextView all = new TextView(this);
+        all.setText("全部清空");
+        all.setTextSize(12f);
+        all.setTextColor(0xFFFF8B8B);
+        all.setGravity(Gravity.CENTER);
+        all.setPadding(dp(14), 0, dp(14), 0);
+        all.setBackgroundDrawable(roundBox(0xFF34373F, 0, dp(15)));
+        foot.addView(all, new LinearLayout.LayoutParams(-2, dp(32)));
+        foot.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView close = new TextView(this);
+        close.setText("关闭");
+        close.setTextSize(12f);
+        close.setTextColor(0xFFB7BEC9);
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(dp(18), 0, dp(18), 0);
+        close.setBackgroundDrawable(roundBox(0xFF34373F, 0, dp(15)));
+        foot.addView(close, new LinearLayout.LayoutParams(-2, dp(32)));
+        card.addView(foot);
+
+        close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
+        all.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                        .setTitle("清空全部窗口 Cookie？")
+                        .setMessage("所有窗口的登录态都会被清掉，需要重新登录。")
+                        .setPositiveButton("全部清空", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                for (int i = 0; i < tabUrls.size(); i++) clearWindowCookies(i);
+                                saveWinCookieJars();
+                                dlg.dismiss();
+                                Toast.makeText(MainActivity.this, "全部窗口 Cookie 已清空", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("取消", null)
+                        .show();
+            }
+        });
+
+        dlg.setContentView(card, new LinearLayout.LayoutParams((int) (sw * 0.9f), -2));
+        dlg.show();
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.gravity = Gravity.CENTER;
+            lp.dimAmount = 0.35f;
+            w.setAttributes(lp);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+    }
+
     /** 多窗口 ⋮ 菜单：深色卡片，顶部「一键多开」，下面 7 个原版功能 */
     private void showWinsMenu() {
         final Dialog dlg = new Dialog(this);
@@ -8294,7 +8494,7 @@ public class MainActivity extends Activity {
 
         final String[] items = { "停止执行多个窗口", "暂停执行多个窗口", "开始执行多个窗口",
                 "刷新多个窗口", "关闭多个窗口", "读取脚本到多个窗口", "从书签打开多个窗口",
-                "关闭全部窗口", "并发数（同时执行几个窗口）" };
+                "关闭全部窗口", "并发数（同时执行几个窗口）", "窗口 Cookie 容器（每窗登录态）" };
         for (int i = 0; i < items.length; i++) {
             final int which = i;
             TextView row = new TextView(this);
@@ -8383,10 +8583,226 @@ public class MainActivity extends Activity {
 
     /** 新建一个窗口，失败时说清原因（T056）：上限、控件未就绪、内存偏低 */
     /* ================= 每窗口独立 WebView：各自页面状态、历史、滚动位置，互不串页 ================= */
+    /* ================= 4.14.88 每窗 Cookie 容器 ================= */
+
+    private void ensureJarSlots() {
+        while (winJars.size() < tabUrls.size()) winJars.add(new WinCookieJar());
+        while (winCookieSeed.size() < tabUrls.size()) winCookieSeed.add(Boolean.FALSE);
+        // 不在这里裁短：启动时 tabUrls 还没恢复，裁短会把刚读出来的容器丢掉
+    }
+
+    private WinCookieJar jarOf(int idx) {
+        ensureJarSlots();
+        if (idx < 0 || idx >= winJars.size()) return new WinCookieJar();
+        WinCookieJar j = winJars.get(idx);
+        if (j == null) { j = new WinCookieJar(); winJars.set(idx, j); }
+        return j;
+    }
+
+    private int jarCookieCount(int idx) {
+        try { return jarOf(idx).cookieCount(); } catch (Throwable t) { return 0; }
+    }
+
+    private String jarSummary(int idx) {
+        try {
+            WinCookieJar j = jarOf(idx);
+            return j.cookieCount() + " 条 / " + j.hostCount() + " 站点";
+        } catch (Throwable t) { return "0 条"; }
+    }
+
+    private void loadWinCookieJars() {
+        try {
+            String raw = getSharedPreferences("ab_ui", 0).getString("win_cookie_jars", "");
+            if (raw == null || raw.length() == 0) return;
+            JSONObject o = new JSONObject(raw);
+            JSONArray a = o.optJSONArray("wins");
+            if (a == null) return;
+            winJars.clear();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject one = a.optJSONObject(i);
+                winJars.add(WinCookieJar.fromJson(one));
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private void saveWinCookieJars() {
+        try {
+            JSONObject o = new JSONObject();
+            JSONArray a = new JSONArray();
+            for (int i = 0; i < winJars.size(); i++) a.put(jarOf(i).toJson());
+            o.put("wins", a);
+            getSharedPreferences("ab_ui", 0).edit().putString("win_cookie_jars", o.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** 把一个窗口在系统 CookieManager 里的登录态抓进它自己的容器 */
+    private void seedJarFromGlobal(int idx, String url) {
+        if (!cookieIsolation || idx < 0 || url == null || !url.startsWith("http")) return;
+        try {
+            String host = WinCookieJar.hostOf(url);
+            if (host.length() == 0) return;
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            String ck = cm.getCookie(url);
+            if (ck != null && ck.length() > 0) {
+                jarOf(idx).putHost(host, ck);
+                saveWinCookieJars();
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    /** 表单/XHR POST 后系统 Cookie 才更新；延迟抓一次，不阻塞请求 */
+    private void scheduleSeedJar(final int idx, final String url) {
+        if (!cookieIsolation || idx < 0) return;
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                try {
+                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                    String now = vw == null ? url : vw.getUrl();
+                    seedJarFromGlobal(idx, now != null && now.length() > 0 ? now : url);
+                    if (idx < winCookieSeed.size()) winCookieSeed.set(idx, Boolean.FALSE);
+                } catch (Throwable ignored) { }
+            }
+        }, 1500);
+    }
+
+    /** 切换窗口时先清掉系统里该站点 Cookie，再写目标容器，避免串到上一窗的登录态 */
+    private void activateJar(int idx, String url) {
+        if (!cookieIsolation) return;
+        try {
+            WinCookieJar j = jarOf(idx);
+            String host = WinCookieJar.hostOf(url);
+            if (host.length() == 0) return;
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            /* 先清掉系统里这个站点的 Cookie，避免把上一个窗口的登录态带进来 */
+            String old = cm.getCookie(url);
+            if (old != null && old.length() > 0) {
+                for (String one : old.split(";")) {
+                    String t = one.trim();
+                    int eq = t.indexOf('=');
+                    if (eq <= 0) continue;
+                    cm.setCookie("https://" + host, t.substring(0, eq) + "=; Max-Age=0; path=/");
+                }
+            }
+            String header = j.headerFor(url);
+            if (header.length() == 0) { cm.flush(); return; }
+            for (String one : header.split(";")) {
+                String t = one.trim();
+                if (t.length() == 0) continue;
+                cm.setCookie("https://" + host, t + "; path=/");
+            }
+            cm.flush();
+        } catch (Throwable ignored) { }
+    }
+
+    /** 清空某个窗口的 Cookie 容器，同时把系统里同站点的 Cookie 也删掉（只影响这窗） */
+    private void clearWindowCookies(int idx) {
+        try {
+            if (idx < 0 || idx >= tabUrls.size()) return;
+            WinCookieJar j = jarOf(idx);
+            java.util.ArrayList<String> hs = new java.util.ArrayList<String>(j.hosts.keySet());
+            j.clear();
+            saveWinCookieJars();
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            for (String h : hs) {
+                try {
+                    String ck = cm.getCookie("https://" + h);
+                    if (ck != null && ck.length() > 0) {
+                        for (String one : ck.split(";")) {
+                            String n = one.trim();
+                            int eq = n.indexOf('=');
+                            if (eq > 0) cm.setCookie("https://" + h, n.substring(0, eq) + "=; Max-Age=0; path=/");
+                        }
+                    }
+                } catch (Throwable ignored) { }
+            }
+            cm.flush();
+            if (idx == tabCur) {
+                WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                if (vw == null) vw = web;
+                if (vw != null) { try { vw.reload(); } catch (Throwable ignored) { } }
+            }
+            Toast.makeText(this, "第 " + (idx + 1) + " 窗 Cookie 已清空" + (idx == tabCur ? "，正在重新加载" : ""), Toast.LENGTH_SHORT).show();
+            logMsg("（Cookie）清空第 " + (idx + 1) + " 窗：" + hs.size() + " 个站点");
+        } catch (Throwable t) {
+            Toast.makeText(this, "清空失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 主框架 GET 用本窗 Cookie 容器直连；遇到 3xx 交给 WebView 自己跳，保证地址栏正确 */
+    private android.webkit.WebResourceResponse cookieFetch(android.webkit.WebResourceRequest req,
+                                                           int idx, String ua) {
+        String url = req.getUrl() == null ? "" : req.getUrl().toString();
+        if (!cookieIsolation || !url.startsWith("http")) return null;
+        try {
+            WinCookieJar jar = jarOf(idx);
+            String header = jar.headerFor(url);
+            if (header.length() == 0) return null;
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(25000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestMethod(req.getMethod() == null ? "GET" : req.getMethod().toUpperCase());
+            try {
+                java.util.Map<String, String> hs = req.getRequestHeaders();
+                if (hs != null) {
+                    for (java.util.Map.Entry<String, String> e : hs.entrySet()) {
+                        String k = e.getKey();
+                        if (k == null) continue;
+                        String lk = k.toLowerCase(Locale.US);
+                        if (lk.equals("host") || lk.equals("connection") || lk.equals("cookie")
+                                || lk.equals("accept-encoding") || lk.equals("content-length")) continue;
+                        c.setRequestProperty(k, e.getValue());
+                    }
+                }
+            } catch (Throwable ignored) { }
+            if (ua != null && ua.length() > 0) c.setRequestProperty("User-Agent", ua);
+            c.setRequestProperty("Accept-Encoding", "identity");
+            c.setRequestProperty("Cookie", header);
+            int code = c.getResponseCode();
+            try {
+                java.util.List<String> sc = c.getHeaderFields().get("Set-Cookie");
+                if (sc == null) sc = c.getHeaderFields().get("set-cookie");
+                if (sc != null) for (String one : sc) jar.addSetCookie(url, one);
+                if (sc != null) saveWinCookieJars();
+            } catch (Throwable ignored) { }
+            String mime = c.getContentType();
+            String enc = "UTF-8";
+            if (mime != null) {
+                int ci = mime.toLowerCase(Locale.US).indexOf("charset=");
+                if (ci >= 0) {
+                    enc = mime.substring(ci + 8).split("[; ]")[0].trim();
+                    mime = mime.substring(0, ci).replace(";", "").trim();
+                }
+                int si = mime.indexOf(';');
+                if (si > 0) mime = mime.substring(0, si).trim();
+            }
+            if (mime == null || mime.length() == 0) mime = "text/html";
+            java.util.Map<String, String> rh = new java.util.HashMap<String, String>();
+            for (java.util.Map.Entry<String, java.util.List<String>> e : c.getHeaderFields().entrySet()) {
+                String k = e.getKey();
+                if (k == null) continue;
+                String lk = k.toLowerCase(Locale.US);
+                if (lk.equals("transfer-encoding") || lk.equals("connection") || lk.equals("content-encoding")
+                        || lk.equals("content-length") || lk.equals("keep-alive") || lk.equals("set-cookie")) continue;
+                java.util.List<String> vs = e.getValue();
+                if (vs != null && vs.size() > 0) rh.put(k, vs.get(0));
+            }
+            java.io.InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            if (is == null) is = new java.io.ByteArrayInputStream(new byte[0]);
+            String reason = c.getResponseMessage();
+            if (reason == null || reason.length() == 0) reason = "OK";
+            return new android.webkit.WebResourceResponse(mime, enc, code, reason, rh, is);
+        } catch (Throwable t) {
+            logMsg("（Cookie）主框架请求回退 WebView：" + ProxyPool.friendlyError(t.getMessage()));
+            return null;
+        }
+    }
+
     private void ensureWinSlots() {
         while (winWebs.size() < tabUrls.size()) winWebs.add(null);
         while (winWebs.size() > tabUrls.size()) winWebs.remove(winWebs.size() - 1);
         ensureUaSlots();
+        ensureJarSlots();
     }
 
     /** 每个窗口的 UA 列表跟着窗口数量对齐；空串表示跟随全局 */
@@ -8847,6 +9263,9 @@ public class MainActivity extends Activity {
         if (idx < tabUas.size()) tabUas.remove(idx);
         if (idx < tabUaLock.size()) tabUaLock.remove(idx);
         if (idx < tabLoading.size()) tabLoading.remove(idx);
+        if (idx < winJars.size()) winJars.remove(idx);
+        if (idx < winCookieSeed.size()) winCookieSeed.remove(idx);
+        saveWinCookieJars();
         java.util.LinkedHashMap<Integer, RunCtx> fresh = new java.util.LinkedHashMap<Integer, RunCtx>();
         for (RunCtx c : new java.util.ArrayList<RunCtx>(runCtxs.values())) {
             if (c == null) continue;
@@ -8898,10 +9317,14 @@ public class MainActivity extends Activity {
         apiSetUrl(curUrl);
         String target = (url == null || url.length() == 0) ? tabUrls.get(idx) : url;
         applyWinUa(idx, nv);
+        boolean cookieReload = cookieIsolation && !jarOf(idx).isEmpty() && old != null && old != nv;
+        activateJar(idx, target);
         String now = null;
         try { now = nv.getUrl(); } catch (Throwable ignored) { }
         if (target != null && target.length() > 0 && !target.equals(now)) {
             try { nv.loadUrl(target); } catch (Throwable ignored) { }
+        } else if (cookieReload) {
+            try { nv.reload(); } catch (Throwable ignored) { }
         }
         try { injectBridge(); } catch (Throwable ignored) { }
     }
@@ -9153,6 +9576,8 @@ public class MainActivity extends Activity {
             else Toast.makeText(this, "当前没有在执行脚本", Toast.LENGTH_SHORT).show();
         } else if (which == 8) {
             showBatchConcurrencyDialog();
+        } else if (which == 9) {
+            showCookiePool();
         } else if (which == 2) {
             startBatchRun();
         } else if (which == 3) {
@@ -9175,14 +9600,21 @@ public class MainActivity extends Activity {
                             String keep = tabUrls.size() > 0 ? tabUrls.get(tabCur) : HOME;
                             String keepUa = hasOwnUa(tabCur) ? tabUas.get(tabCur) : "";
                             boolean keepLock = uaLocked(tabCur);
+                            WinCookieJar keepJar = jarOf(tabCur);
+                            boolean keepSeed = tabCur < winCookieSeed.size() && winCookieSeed.get(tabCur).booleanValue();
                             tabUrls.clear();
                             tabTitles.clear();
                             tabUas.clear();
                             tabUaLock.clear();
+                            winJars.clear();
+                            winCookieSeed.clear();
                             tabUrls.add(keep);
                             tabTitles.add("窗口1");
                             tabUas.add(keepUa);
                             tabUaLock.add(Boolean.valueOf(keepLock));
+                            winJars.add(keepJar);
+                            winCookieSeed.add(Boolean.valueOf(keepSeed));
+                            saveWinCookieJars();
                             tabCur = 0;
                             updateWinBadge();
                             Toast.makeText(MainActivity.this, "已关闭其他窗口，只剩当前这一个", Toast.LENGTH_SHORT).show();
@@ -9209,10 +9641,15 @@ public class MainActivity extends Activity {
                             tabTitles.clear();
                             tabUas.clear();
                             tabUaLock.clear();
+                            winJars.clear();
+                            winCookieSeed.clear();
                             tabUrls.add(HOME);
                             tabTitles.add("新窗口");
                             tabUas.add("");
                             tabUaLock.add(Boolean.FALSE);
+                            winJars.add(new WinCookieJar());
+                            winCookieSeed.add(Boolean.FALSE);
+                            saveWinCookieJars();
                             tabCur = 0;
                             try { web.clearHistory(); } catch (Throwable ignored) { }
                             resetWindows(HOME);
@@ -15727,10 +16164,10 @@ public class MainActivity extends Activity {
 
     /** WebView 拦截：窗口有独立代理就用窗口的，否则用全局代理 */
     private android.webkit.WebResourceResponse proxyFetch(android.webkit.WebResourceRequest req) {
-        return proxyFetch(req, null);
+        return proxyFetch(req, null, -1);
     }
 
-    private android.webkit.WebResourceResponse proxyFetch(android.webkit.WebResourceRequest req, String winProxy) {
+    private android.webkit.WebResourceResponse proxyFetch(android.webkit.WebResourceRequest req, String winProxy, int wpi) {
         String[] wp = parseWindowProxy(winProxy);
         String pScheme = wp != null ? wp[0] : proxyScheme();
         String pHost = wp != null ? wp[1] : proxyHost();
@@ -15746,6 +16183,12 @@ public class MainActivity extends Activity {
             try {
                 java.util.Map<String, String> h0 = req.getRequestHeaders();
                 if (h0 != null) hs.putAll(h0);
+            } catch (Throwable ignored) { }
+            try {
+                if (cookieIsolation && wpi >= 0) {
+                    String ck = jarOf(wpi).headerFor(url);
+                    if (ck.length() > 0) hs.put("Cookie", ck);
+                }
             } catch (Throwable ignored) { }
             Socks5.Resp resp = Socks5.fetch(method, url, hs, pHost, pPort,
                     pUser, pPass, 25000, 12 * 1024 * 1024);
@@ -15780,10 +16223,26 @@ public class MainActivity extends Activity {
                     }
                 }
             } catch (Throwable ignored) { }
+            try {
+                if (cookieIsolation && wpi >= 0) {
+                    String ck = jarOf(wpi).headerFor(url);
+                    if (ck.length() > 0) c.setRequestProperty("Cookie", ck);
+                }
+            } catch (Throwable ignored) { }
             c.setRequestProperty("Accept-Encoding", "identity");
             String pa = proxyAuth(pUser, pPass);
             if (pa.length() > 0) c.setRequestProperty("Proxy-Authorization", pa);
             int code = c.getResponseCode();
+            try {
+                if (cookieIsolation && wpi >= 0) {
+                    java.util.List<String> sc = c.getHeaderFields().get("Set-Cookie");
+                    if (sc == null) sc = c.getHeaderFields().get("set-cookie");
+                    if (sc != null) {
+                        for (String one : sc) jarOf(wpi).addSetCookie(url, one);
+                        saveWinCookieJars();
+                    }
+                }
+            } catch (Throwable ignored) { }
             proxyFailStreak = 0;
             String mime = c.getContentType();
             String enc = "UTF-8";
@@ -17902,6 +18361,7 @@ public class MainActivity extends Activity {
         bgAtMs = System.currentTimeMillis();
         // 退到后台就把内存里的脚本、设置落盘，避免被系统直接杀掉时丢改动
         try { saveData(); } catch (Throwable ignored) { }
+        try { saveWinCookieJars(); } catch (Throwable ignored) { }
         for (int i = 0; i < winWebs.size(); i++) {
             WebView vw = winWebs.get(i);
             if (vw != null) { try { vw.onPause(); } catch (Throwable ignored) { } }
