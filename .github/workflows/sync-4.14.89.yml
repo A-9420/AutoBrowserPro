@@ -1,5 +1,9 @@
 name: sync-4.14.89
-on: push
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
 permissions:
   contents: write
 jobs:
@@ -11,7 +15,7 @@ jobs:
           fetch-depth: 0
       - name: Apply 4.14.89 patch
         run: |
-          if git log -1 --pretty=%s | grep -q '4.14.89'; then echo already-synced; exit 0; fi
+          if grep -q 'versionCode="500"' AndroidManifest.xml; then echo already-synced; exit 0; fi
           curl -fsSL https://dpaste.org/eKbxX/raw/ -o /tmp/ab89.patch
           git apply --check -p1 /tmp/ab89.patch
           git apply -p1 /tmp/ab89.patch
