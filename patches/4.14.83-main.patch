@@ -1,0 +1,175 @@
+--- a/src/com/vmb/auto/MainActivity.java
++++ b/src/com/vmb/auto/MainActivity.java
+@@ -408,6 +408,8 @@
+     private int tabCur = 0;
+     /** 每个窗口的独立标识（UA）：空串=跟随全局；和 tabUrls 一一下标对应 */
+     private final java.util.ArrayList<String> tabUas = new java.util.ArrayList<String>();
++    /** 新窗口自动分配标识时的轮转游标，保证连续新建不重复 */
++    private int uaWinSeq = 0;
+     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
+     private final java.util.ArrayList<Boolean> tabLoading = new java.util.ArrayList<Boolean>();
+     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
+@@ -1210,6 +1212,63 @@
+             { "PlayStation 5", "Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Safari/605.1.15" },
+             { "Kindle 浏览器", "Mozilla/5.0 (Linux; U; Android 9; en-us; KFKAWI Build/PS7328.3098N) AppleWebKit/533.1 (KHTML, like Gecko) Silk/120.4.1 like Chrome/120.0.6099.230 Safari/537.36" },
+             { "智能音箱 · 小度", "Mozilla/5.0 (Linux; Android 8.1; Xiaodu) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.110 Safari/537.36" },
++            /* ---- 4.14.83 扩充：国产浏览器 / 手机厂商 / 常用 App / 桌面系统 ---- */
++            { "UC 浏览器 17（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-CN; PJD110) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 UCBrowser/17.0.1.1310 Mobile Safari/537.36" },
++            { "夸克浏览器 9（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; 24129PN74C) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Quark/9.0.1.320 Mobile Safari/537.36" },
++            { "百度浏览器 21（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PJD110) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 T7/21.2.0.10 Mobile Safari/537.36" },
++            { "QQ 浏览器 15（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; V2405A) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 MQQBrowser/15.1 Mobile Safari/537.36" },
++            { "搜狗浏览器 16（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PTP-AN00) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 SogouMobileBrowser/16.0.0.210 Mobile Safari/537.36" },
++            { "360 浏览器 12（安卓）", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 360 Aphone Browser (12.0.1.1200)" },
++            { "2345 浏览器 10", "Mozilla/5.0 (Linux; U; Android 14; zh-cn; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/100.0.4896.58 Mobile Safari/537.36 2345Browser/10.2.0" },
++            { "猎豹浏览器 6.5", "Mozilla/5.0 (Linux; U; Android 14; zh-cn; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/100.0.4896.58 Mobile Safari/537.36 LieBaoFast/6.5.1" },
++            { "傲游浏览器 7", "Mozilla/5.0 (Linux; U; Android 14; zh-cn; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/100.0.4896.58 Mobile Safari/537.36 MxBrowser/7.2.1" },
++            { "世界之窗 6", "Mozilla/5.0 (Linux; U; Android 14; zh-cn; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/100.0.4896.58 Mobile Safari/537.36 TheWorld/6.2.1" },
++            { "Alook 浏览器 9", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Alook/9.2" },
++            { "Via 浏览器 5", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Via/5.1" },
++            { "X 浏览器 5", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 XBrowser/5.0" },
++            { "Firefox Focus 133", "Mozilla/5.0 (Android 15; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0 Focus/133.0" },
++            { "DuckDuckGo 5.2", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 DuckDuckGo/5.2.1" },
++            { "Yandex 浏览器 24", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 YaBrowser/24.10.0" },
++            { "Opera GX 安卓", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 OPR/88.0.0.0" },
++            { "一加 13 · ColorOS 15", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PJD110 Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 HeyTapBrowser/45.10.0.1" },
++            { "真我 GT7 · realme UI 6", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; RMX5010 Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 HeyTapBrowser/45.10.0.1" },
++            { "iQOO 13 · OriginOS 5", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; V2405A Build/UP1A.231005.007) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 VivoBrowser/25.0.0.1" },
++            { "魅族 22 · Flyme 11", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; M2481 Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 MZBrowser/11.0" },
++            { "努比亚 Z70 · MyOS 15", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; NX733J Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 NubiaBrowser/15.0" },
++            { "红魔 10 · RedMagic OS", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; NX769J Build/UKQ1.231003.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 RedMagic/10.0" },
++            { "索尼 Xperia 1 VI", "Mozilla/5.0 (Linux; Android 14; XQ-CT72) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" },
++            { "华硕 ROG Phone 8", "Mozilla/5.0 (Linux; Android 14; ASUS_AI2401_A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" },
++            { "摩托罗拉 Edge 50", "Mozilla/5.0 (Linux; Android 14; moto xt2403-1) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" },
++            { "中兴 Axon 60", "Mozilla/5.0 (Linux; Android 14; ZTE A2024) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" },
++            { "联想拯救者 Y700", "Mozilla/5.0 (Linux; Android 14; TB320FC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" },
++            { "HarmonyOS NEXT · 原生浏览器", "Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.0" },
++            { "iPhone · 夸克 9", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Quark/9.0.1.320" },
++            { "iPhone · UC 17", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 UCBrowser/17.0.1.1310" },
++            { "iPhone · QQ 浏览器 15", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MQQBrowser/15.1" },
++            { "iPhone · 百度 21", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 baidubrowser/21.2.0" },
++            { "iPhone · Chrome 140", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/140.0.0.0 Mobile/15E148 Safari/604.1" },
++            { "iPhone · Edge 140", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/140.0 Mobile/15E148 Safari/604.1" },
++            { "iPhone · 抖音 32", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 aweme_320000 JsSdk/1.0 NetType/WIFI" },
++            { "iPhone · 小红书 9", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 XHS/9.0.0 NetType/WIFI" },
++            { "iPhone · 支付宝 10.6", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 AliApp(AP/10.6.0) AlipayDefined NetType/WIFI" },
++            { "Telegram 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Telegram/11.2" },
++            { "LINE 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Line/14.20.0" },
++            { "Facebook 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/470.0.0.0]" },
++            { "Instagram 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Instagram 350.0.0" },
++            { "X（Twitter）内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 TwitterAndroid/11.0" },
++            { "Snapchat 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Snapchat/13.0" },
++            { "Pinterest 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Pinterest/13.0" },
++            { "Reddit 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Reddit/2025.10" },
++            { "LinkedIn 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 LinkedInApp/4.1" },
++            { "YouTube 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 YouTube/19.40" },
++            { "Spotify 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Spotify/9.0" },
++            { "Netflix 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 Netflix/8.0" },
++            { "Amazon 内嵌", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 AmazonApp/30.0" },
++            { "macOS · Safari 18", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Safari/605.1.15" },
++            { "Windows 11 · Edge 135", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0" },
++            { "Windows 10 · Chrome 140", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" },
++            { "Linux · Firefox 135", "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0" },
++            { "ChromeOS · Chrome 130", "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36" },
+     };
+ 
+     private String uaModeName() {
+@@ -7166,7 +7225,13 @@
+                         applyWinUa(idx, vw);
+                         if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
+                     }
+-                    Toast.makeText(MainActivity.this, nu.length() > 0 ? "本窗标识已生效，正在重新加载" : "已恢复跟随全局标识，正在重新加载", Toast.LENGTH_SHORT).show();
++                    String dup = "";
++                    if (nu.length() > 0) {
++                        for (int j = 0; j < tabUas.size(); j++) {
++                            if (j != idx && nu.equalsIgnoreCase(tabUas.get(j))) { dup = "（注意：与第 " + (j + 1) + " 窗相同）"; break; }
++                        }
++                    }
++                    Toast.makeText(MainActivity.this, (nu.length() > 0 ? "本窗标识已生效，正在重新加载" : "已恢复跟随全局标识，正在重新加载") + dup, Toast.LENGTH_SHORT).show();
+                 } else {
+                     Toast.makeText(MainActivity.this, n.length() > 0 ? ("已改名为「" + cut(n, 16) + "」") : "已清空名字，改回自动取域名", Toast.LENGTH_SHORT).show();
+                 }
+@@ -7445,6 +7510,73 @@
+         try { vw.getSettings().setUserAgentString(winUa(idx)); } catch (Throwable ignored) { }
+     }
+ 
++    /** 只有“手机/平板/国内浏览器/常用 App”才拿来给窗口自动分配，桌面和爬虫不参与 */
++    private boolean isWindowUaPreset(String name) {
++        if (name == null || name.length() == 0) return false;
++        String[] keys = { "Android", "iPhone", "iPad", "微信", "QQ", "抖音", "快手", "小红书", "支付宝",
++                "UC", "夸克", "百度", "搜狗", "360", "2345", "猎豹", "傲游", "世界之窗", "华为", "小米",
++                "OPPO", "vivo", "荣耀", "三星", "一加", "真我", "iQOO", "魅族", "努比亚", "红魔", "索尼",
++                "华硕", "摩托罗拉", "中兴", "联想", "HarmonyOS", "Alook", "Via", "X 浏览器", "Firefox Focus",
++                "DuckDuckGo", "Yandex", "Opera GX", "Telegram", "LINE", "Facebook", "Instagram", "X（Twitter）",
++                "Snapchat", "Pinterest", "Reddit", "LinkedIn", "YouTube", "Spotify", "Netflix", "Amazon" };
++        for (String k : keys) if (name.contains(k)) return true;
++        return false;
++    }
++
++    private boolean uaAlreadyUsed(String ua, int exceptIdx) {
++        if (ua == null || ua.length() == 0) return false;
++        ensureUaSlots();
++        for (int i = 0; i < tabUas.size(); i++) {
++            if (i == exceptIdx) continue;
++            if (ua.equalsIgnoreCase(tabUas.get(i))) return true;
++        }
++        return false;
++    }
++
++    /** 造一个不重复但结构合法的安卓 UA：机型 × 安卓版本 × Chrome 版本 × Build 尾号 */
++    private String synthUniqueUa(java.util.HashSet<String> used) {
++        String[] models = { "Pixel 8", "SM-S921B", "V2241A", "PJD110", "24129PN74C", "ALN-AL00",
++                "PTP-AN00", "RMX5010", "CPH2583", "23127PN0CC", "M2407J9C", "XQ-CT72", "PGZ110",
++                "SM-F741B", "moto xt2403-1", "ZTE A2024", "TB320FC", "ASUS_AI2401_A", "M2481", "NX733J" };
++        int[] av = { 10, 11, 12, 13, 14, 15, 16 };
++        int[] cv = { 118, 120, 124, 128, 130, 133, 136, 140, 142 };
++        for (int t = 0; t < 200000; t++) {
++            int n = uaWinSeq++;
++            String model = models[n % models.length];
++            int a = av[(n / models.length) % av.length];
++            int c = cv[(n / (models.length * av.length)) % cv.length];
++            int b = 100 + (n % 900);
++            String ua = "Mozilla/5.0 (Linux; Android " + a + "; " + model
++                    + " Build/UQ1A.240205." + String.format("%03d", b)
++                    + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + c
++                    + ".0.0.0 Mobile Safari/537.36";
++            if (!used.contains(ua.toLowerCase())) return ua;
++        }
++        return "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/UQ1A." + (System.currentTimeMillis() % 1000000)
++                + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
++    }
++
++    /** 给新窗口挑一个当前还没人用的标识；预设用完就生成不重复的新 UA，窗口再多也不撞 */
++    private String nextUniqueUa() {
++        ensureUaSlots();
++        java.util.HashSet<String> used = new java.util.HashSet<String>();
++        for (int i = 0; i < tabUas.size(); i++) {
++            String u = tabUas.get(i);
++            if (u != null && u.length() > 0) used.add(u.toLowerCase());
++        }
++        int total = UA_PRESETS.length;
++        for (int step = 0; step < total; step++) {
++            int i = (uaWinSeq + step) % total;
++            String name = UA_PRESETS[i][0];
++            String ua = UA_PRESETS[i][1];
++            if (!isWindowUaPreset(name) || ua == null || ua.length() == 0) continue;
++            if (used.contains(ua.toLowerCase())) continue;
++            uaWinSeq = (i + 1) % total;
++            return ua;
++        }
++        return synthUniqueUa(used);
++    }
++
+     private WebView ensureWin(int idx) {
+         ensureWinSlots();
+         if (idx < 0 || idx >= tabUrls.size()) return web;
+@@ -7558,8 +7690,10 @@
+             }
+         } catch (Throwable ignored) { }
+         try {
++            String nu = nextUniqueUa();
+             tabUrls.add(url == null || url.length() == 0 ? HOME : url);
+             tabTitles.add(title == null ? "新窗口" : title);
++            tabUas.add(nu);
+             tabLoading.add(Boolean.TRUE);
+             tabCur = tabUrls.size() - 1;
+             ensureWinSlots();
