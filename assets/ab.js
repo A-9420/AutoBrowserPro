@@ -281,7 +281,7 @@
     },
 
     /** 多输入框提交：values 每项填一个输入框；btnText 非空则点这段文字；否则走表单提交/回车 */
-    submitMulti: function (values, btnText, idx, isRegex) {
+    submitMulti: function (values, btnText, idx, isRegex, compat) {
       var inputs = this.all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').filter(visible);
       if (!inputs.length) throw new Error('页面中没有输入框');
       var start = null;
@@ -325,6 +325,18 @@
         }
         var form = last.form;
         if (form) {
+          // 4.14.90「表单提交优化」：先走原生 requestSubmit，触发完整的 submit 事件与校验，
+          // 不行再退回点提交按钮 / form.submit()
+          if (compat) {
+            try {
+              if (typeof form.requestSubmit === 'function') {
+                var sub = form.querySelector('input[type=submit],button[type=submit],button');
+                if (sub && visible(sub)) form.requestSubmit(sub);
+                else form.requestSubmit();
+                return true;
+              }
+            } catch (e) { }
+          }
           var sb = null;
           try { sb = form.querySelector('input[type=submit],button[type=submit],button'); } catch (e) { }
           if (sb && visible(sb)) { fire(sb); return true; }

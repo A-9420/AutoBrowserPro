@@ -4152,7 +4152,9 @@ public class MainActivity extends Activity {
             if (nm.length() == 0) return "";
             File f = new File(scriptDir(), nm);
             if (!f.exists()) return "";
-            String disk = readFileText(f).trim();
+            String disk = ScriptStore.unwrapPack(readFileText(f));
+            if (disk == null) return "";
+            disk = disk.trim();
             String now = ScriptStore.toOriginalText(data).trim();
             return disk.equals(now) ? nm : "";
         } catch (Throwable t) {
@@ -4725,8 +4727,10 @@ public class MainActivity extends Activity {
         schedRun(d, new Runnable() { public void run() { execStep(s); } });
     }
 
-    private void execStep(final JSONObject s) {
+    private void execStep(final JSONObject rawStep) {
         final RunCtx self = activeCtx;
+        /* 4.14.90：执行前展开全局变量，副本替换，不回写原始步骤 */
+        final JSONObject s = ScriptStore.applyVars(rawStep, data == null ? null : data.optJSONObject("vars"));
         int hlPos = matchHlIdx(s);
         setHl(hlPos);
         String stepNo = String.valueOf(hlPos >= 0 ? hlPos + 1 : runIdx + 1);
@@ -4791,6 +4795,32 @@ public class MainActivity extends Activity {
             stepPending = true;
             if (web.canGoForward()) web.goForward();
             else { waitingPage = false; stepPending = false; logMsg("没有前进页，跳过"); advance(); }
+            return;
+        }
+        if (ScriptStore.T_BASE.equals(type)) {
+            stepPending = false;
+            JSONObject vars = data.optJSONObject("vars");
+            if (vars == null) { vars = new JSONObject(); }
+            String body = s.optString("param", "");
+            String[] lines = body.split("\r?\n");
+            int set = 0;
+            for (int i = 0; i < lines.length; i++) {
+                String ln = lines[i].trim();
+                if (ln.length() == 0 || ln.startsWith("#")) continue;
+                int p = ln.indexOf('=');
+                if (p <= 0) continue;
+                try {
+                    vars.put(ln.substring(0, p).trim(), ln.substring(p + 1).trim());
+                    set++;
+                } catch (Exception ignored) { }
+            }
+            try {
+                if (vars.length() == 0) data.remove("vars");
+                else data.put("vars", vars);
+            } catch (Exception ignored) { }
+            saveData();
+            logMsg("（设置全局变量）写入 " + set + " 项，当前共 " + vars.length() + " 项");
+            advance();
             return;
         }
         if (ScriptStore.T_NOTICE.equals(type)) {
@@ -5075,7 +5105,7 @@ public class MainActivity extends Activity {
 
         final int my = ++token;
         stepPending = true;
-        web.evaluateJavascript(Js.stepCode(s), null);
+        web.evaluateJavascript(Js.stepCode(s, uiFlag("form_submit", true)), null);
         ui.postDelayed(new Runnable() {
             public void run() {
                 if (self != null && self.running && stepPending && token == my) {
@@ -6717,7 +6747,9 @@ public class MainActivity extends Activity {
     private void writeScript(File f) {
         try {
             java.io.FileOutputStream out = new java.io.FileOutputStream(f);
-            out.write(ScriptStore.toOriginalText(data).getBytes("UTF-8"));
+            String body = ScriptStore.toOriginalText(data);
+            if (uiFlag("safe_pack", true)) body = ScriptStore.wrapPack(body);
+            out.write(body.getBytes("UTF-8"));
             out.close();
             getSharedPreferences("ab_ui", 0).edit().putString("script_name", f.getName()).apply();
             logMsg("已保存脚本：" + f.getName());
@@ -7177,6 +7209,8 @@ public class MainActivity extends Activity {
         try {
             File f = new File(scriptDir(), nm);
             String raw = readFileText(f);
+            raw = ScriptStore.unwrapPack(raw);
+            if (raw == null) throw new Exception("安全打包校验失败，文件可能被改动或损坏");
             JSONObject o = parseLineZds(raw);
             if (o == null) {
                 try { o = new JSONObject(raw); } catch (Exception e2) { o = null; }
@@ -7229,7 +7263,9 @@ public class MainActivity extends Activity {
 
     private void pasteScriptNow(String txt) {
         try {
-            JSONObject o = new JSONObject(txt);
+            String clean = ScriptStore.unwrapPack(txt);
+            if (clean == null) throw new Exception("安全打包校验失败，内容可能被改动或损坏");
+            JSONObject o = new JSONObject(clean);
             data = o;
             steps = o.optJSONArray("steps");
             if (steps == null) { steps = new JSONArray(); o.put("steps", steps); }
@@ -13709,7 +13745,7 @@ public class MainActivity extends Activity {
 
     /** 脚本面板 ⋮：分享 / 导入 / 清空 / 保存 / 脚本商城 */
     private void panelMore() {
-        final String[] items = { "分享", "导入", "清空", "保存", "脚本商城" };
+        final String[] items = { "分享", "导入", "清空", "保存", "脚本商城", "全局变量" };
         final Dialog dlg = new Dialog(this);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
@@ -13802,6 +13838,49 @@ public class MainActivity extends Activity {
         }, 60);
     }
 
+    /** 4.14.90 全局变量：每行「名字=值」，执行时把 {{名字}} / ${名字} 替换成值 */
+    private void globalVarsDialog() {
+        JSONObject vars = data == null ? null : data.optJSONObject("vars");
+        StringBuilder sb = new StringBuilder();
+        if (vars != null) {
+            java.util.Iterator<String> it = vars.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (sb.length() > 0) sb.append("\n");
+                sb.append(k).append("=").append(vars.optString(k, ""));
+            }
+        }
+        final EditText et = darkInput("全局变量", "每行一个：名字=值，例如 phone=13800138000", sb.toString());
+        et.setSingleLine(false);
+        et.setMinLines(4);
+        et.setGravity(Gravity.TOP | Gravity.LEFT);
+        showDark("全局变量", wrap(et), "保存", new Runnable() {
+            public void run() {
+                JSONObject nv = new JSONObject();
+                String[] lines = et.getText().toString().split("\r?\n");
+                int bad = 0;
+                for (int i = 0; i < lines.length; i++) {
+                    String ln = lines[i].trim();
+                    if (ln.length() == 0 || ln.startsWith("#")) continue;
+                    int p = ln.indexOf('=');
+                    if (p <= 0) { bad++; continue; }
+                    String k = ln.substring(0, p).trim();
+                    String v = ln.substring(p + 1).trim();
+                    if (k.length() == 0) { bad++; continue; }
+                    try { nv.put(k, v); } catch (Exception ignored) { bad++; }
+                }
+                try {
+                    if (nv.length() == 0) data.remove("vars");
+                    else data.put("vars", nv);
+                } catch (Exception ignored) { }
+                saveData();
+                Toast.makeText(MainActivity.this,
+                        nv.length() == 0 ? "全局变量已清空" : ("已保存 " + nv.length() + " 个全局变量" + (bad > 0 ? "，忽略 " + bad + " 行格式错误" : "")),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
     private void doMore(int which) {
         if (which == 0) {
             shareScript();
@@ -13809,6 +13888,8 @@ public class MainActivity extends Activity {
             importPickZds();
         } else if (which == 4) {
             scriptMarket();
+        } else if (which == 5) {
+            globalVarsDialog();
         } else if (which == 2) {
             new AlertDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle("确定清空所有脚本吗？")
                     .setPositiveButton("清空", new DialogInterface.OnClickListener() {
@@ -13966,6 +14047,12 @@ public class MainActivity extends Activity {
         if (txt == null) return;
         if (txt.startsWith("\uFEFF")) txt = txt.substring(1);
         txt = txt.trim();
+        String clean = ScriptStore.unwrapPack(txt);
+        if (clean == null) {
+            Toast.makeText(this, "安全打包校验失败：文件被改动或已损坏，已拒绝导入", Toast.LENGTH_LONG).show();
+            return;
+        }
+        txt = clean.trim();
 
         JSONObject o = parseLineZds(txt);
         if (o == null) {
@@ -14030,7 +14117,11 @@ public class MainActivity extends Activity {
         File dir = scriptDir();
         File f = new File(dir, name);
         byte[] body;
-        try { body = ScriptStore.toOriginalText(o).getBytes("UTF-8"); } catch (Exception e) { return null; }
+        try {
+            String txt = ScriptStore.toOriginalText(o);
+            if (uiFlag("safe_pack", true)) txt = ScriptStore.wrapPack(txt);
+            body = txt.getBytes("UTF-8");
+        } catch (Exception e) { return null; }
         if (f.exists() && sameBytes(f, body)) return f;   // 同名同内容：直接复用，不造 guhuo(2).zds
         if (f.exists()) {
             String base = name.substring(0, name.length() - 4);
@@ -14074,6 +14165,7 @@ public class MainActivity extends Activity {
         JSONArray arr = new JSONArray();
         int gDelay = 1500;
         int gLoop = 1;
+        JSONObject gVars = null;
         int got = 0;
         for (int i = 0; i < lines.length; i++) {
             String ln = lines[i].trim();
@@ -14091,6 +14183,9 @@ public class MainActivity extends Activity {
                     gDelay = d;
                 }
                 if (src.has("循环次数")) gLoop = src.optInt("循环次数", 1);
+                JSONObject vars = src.optJSONObject("全局变量");
+                if (vars == null) vars = src.optJSONObject("vars");
+                if (vars != null && vars.length() > 0) gVars = vars;
                 continue;
             }
             JSONObject st = srcToStep(src, ct);
@@ -14105,6 +14200,7 @@ public class MainActivity extends Activity {
             out.put("steps", arr);
             out.put("delay", gDelay);
             out.put("loop", gLoop);
+            if (gVars != null) out.put("vars", gVars);
         } catch (Exception ignored) { }
         return out;
     }
@@ -18623,7 +18719,17 @@ public class MainActivity extends Activity {
                 }
             }
             if (p.length() == 0) p = ScriptStore.T_RELOAD.equals(ty) ? "当前页面" : "—";
-            param.setText(cutMid(p, 18));
+            /* 4.14.90「完整显示子脚本」：逻辑步骤把真假分支脚本直接标在行上，不用点进去猜 */
+            if (uiFlag("show_sub", true)
+                    && (ScriptStore.T_LOGIC_TEXT.equals(ty) || ScriptStore.T_LOGIC_TIME.equals(ty)
+                    || ScriptStore.T_LOGIC_NUM.equals(ty) || ScriptStore.T_COMPARE_NUM.equals(ty))) {
+                String tr = o.optString("run_true", "").trim();
+                String fa = o.optString("run_false", "").trim();
+                if (tr.length() > 0 || fa.length() > 0) {
+                    p = p + " · 真:" + (tr.length() == 0 ? "继续" : tr) + " 假:" + (fa.length() == 0 ? "继续" : fa);
+                }
+            }
+            param.setText(cutMid(p, uiFlag("show_sub", true) ? 34 : 18));
             boolean off = o.optBoolean("disabled", false) || o.optBoolean("off", false);
             TextView dl = cv.findViewById(R.id.step_delay);
             if (dl != null) {
