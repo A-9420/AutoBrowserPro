@@ -1,0 +1,81 @@
+diff --git a/res/layout/activity_main.xml b/res/layout/activity_main.xml
+index de86e88..17d7824 100644
+--- a/res/layout/activity_main.xml
++++ b/res/layout/activity_main.xml
+@@ -307,6 +307,76 @@
+         android:fontFamily="monospace"
+         android:lineSpacingExtra="0dp" />
+ 
++
++    <!-- 批量任务控制条：仅在批量执行时出现 -->
++    <LinearLayout
++        android:id="@+id/batch_bar"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_gravity="bottom"
++        android:layout_marginLeft="16dp"
++        android:layout_marginRight="16dp"
++        android:layout_marginBottom="126dp"
++        android:orientation="horizontal"
++        android:gravity="center_vertical"
++        android:paddingLeft="12dp"
++        android:paddingRight="6dp"
++        android:paddingTop="7dp"
++        android:paddingBottom="7dp"
++        android:background="@drawable/ui_batch_bar"
++        android:elevation="8dp"
++        android:visibility="gone">
++
++        <TextView
++            android:id="@+id/batch_info"
++            android:layout_width="0dp"
++            android:layout_weight="1"
++            android:layout_height="wrap_content"
++            android:maxLines="2"
++            android:text="批量任务准备中…"
++            android:textColor="#FFD5E0F5"
++            android:textSize="11sp" />
++
++        <TextView
++            android:id="@+id/batch_pause"
++            android:layout_width="wrap_content"
++            android:layout_height="30dp"
++            android:layout_marginLeft="6dp"
++            android:gravity="center"
++            android:paddingLeft="10dp"
++            android:paddingRight="10dp"
++            android:text="暂停"
++            android:textSize="11.5sp"
++            android:textColor="#FFD5DCE5"
++            android:background="@drawable/ui_ghost" />
++
++        <TextView
++            android:id="@+id/batch_skip"
++            android:layout_width="wrap_content"
++            android:layout_height="30dp"
++            android:layout_marginLeft="6dp"
++            android:gravity="center"
++            android:paddingLeft="10dp"
++            android:paddingRight="10dp"
++            android:text="跳过"
++            android:textSize="11.5sp"
++            android:textColor="#FFD5DCE5"
++            android:background="@drawable/ui_ghost" />
++
++        <TextView
++            android:id="@+id/batch_stop"
++            android:layout_width="wrap_content"
++            android:layout_height="30dp"
++            android:layout_marginLeft="6dp"
++            android:gravity="center"
++            android:paddingLeft="10dp"
++            android:paddingRight="10dp"
++            android:text="停止"
++            android:textSize="11.5sp"
++            android:textColor="#FFFFC7C7"
++            android:background="@drawable/ui_ghost" />
++    </LinearLayout>
++
+     <!-- 右侧脚本面板 -->
+     <FrameLayout
+         android:id="@+id/panel"
