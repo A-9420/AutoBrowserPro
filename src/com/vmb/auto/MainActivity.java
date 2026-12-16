@@ -417,7 +417,9 @@ public class MainActivity extends Activity {
     private static final int UA_POLICY_RANDOM = 1;
     private static final int UA_POLICY_FAMILY = 2;
     private static final String[] UA_FAMILIES = { "自动", "UC", "夸克", "百度", "QQ", "微信",
-            "Chrome", "Firefox", "Safari", "华为", "小米", "三星" };
+            "Chrome", "Firefox", "Safari", "Edge", "Opera", "Brave", "Vivaldi", "华为", "小米",
+            "三星", "OPPO", "vivo", "荣耀", "一加", "真我", "魅族", "努比亚", "红魔", "索尼",
+            "华硕", "摩托罗拉", "中兴", "联想", "搜狗", "360", "2345" };
     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
     private final java.util.ArrayList<Boolean> tabLoading = new java.util.ArrayList<Boolean>();
     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
@@ -712,11 +714,12 @@ public class MainActivity extends Activity {
                 try { dg("PS " + u); } catch (Throwable ignored) { }
                 if (v != null && web != null && v != web) {
                     int wi = winIndexOf(v);
-                    if (wi >= 0) setTabLoading(wi, true);
+                    if (wi >= 0) { setTabLoading(wi, true); injectWinFp(v, wi); }
                     return;
                 }
                 try { WebTranslate.setHost(android.net.Uri.parse(u).getHost()); } catch (Throwable ignored) { }
                 smartUa(u);
+                injectWinFp(v, tabCur);
                 loadAt = System.currentTimeMillis();
                 setTabLoading(tabCur, true);
                 transStartedLoad = -1L;
@@ -738,6 +741,7 @@ public class MainActivity extends Activity {
                         String tt = v.getTitle();
                         if (wi < tabTitles.size()) tabTitles.set(wi, tt == null ? "" : tt);
                         setTabLoading(wi, false);
+                        injectWinFp(v, wi);
                     }
                     return;
                 }
@@ -763,6 +767,15 @@ public class MainActivity extends Activity {
                 }
                 setTabLoading(tabCur, false);
                 injectBridge();
+                injectWinFp(vw, tabCur);
+                final int fpIdx = tabCur;
+                final String fpUrl = u;
+                ui.postDelayed(new Runnable() { public void run() {
+                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw, fpIdx); } catch (Throwable ignored) { }
+                } }, 350);
+                ui.postDelayed(new Runnable() { public void run() {
+                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw, fpIdx); } catch (Throwable ignored) { }
+                } }, 1400);
                 if (recording) injectRecorder();
                 injectUserScripts(u);
                 devAutoCss(u);
@@ -7618,6 +7631,12 @@ public class MainActivity extends Activity {
         if (l.contains("SogouMobileBrowser")) return "搜狗";
         if (l.contains("2345Browser")) return "2345";
         if (l.contains("LieBaoFast")) return "猎豹";
+        if (l.contains("OPR/")) return "Opera";
+        if (l.contains("Brave/")) return "Brave";
+        if (l.contains("Vivaldi/")) return "Vivaldi";
+        if (l.contains("MZBrowser")) return "魅族";
+        if (l.contains("NubiaBrowser")) return "努比亚";
+        if (l.contains("RedMagic")) return "红魔";
         if (l.contains("SamsungBrowser")) return "三星";
         if (l.contains("HuaweiBrowser") || l.contains("HarmonyOS")) return "华为";
         if (l.contains("MiuiBrowser")) return "小米";
@@ -7654,6 +7673,144 @@ public class MainActivity extends Activity {
         try { vw.getSettings().setUserAgentString(winUa(idx)); } catch (Throwable ignored) { }
     }
 
+    /* ================= 4.14.85 每窗完整身份包：UA + 屏幕 + 像素比 + 语言 + CPU/内存 + GPU ================= */
+    /** 身份包由“本窗 UA”稳定推导：同一个 UA 永远同一套设备参数，换 UA 就换一整套身份 */
+    private JSONObject fpOf(int idx) {
+        String ua = winUa(idx);
+        if (ua == null) ua = "";
+        int h = ua.hashCode() & 0x7fffffff;
+        boolean desk = ua.contains("Windows") || ua.contains("Macintosh") || ua.contains("X11") || ua.contains("CrOS");
+        boolean ios = ua.contains("iPhone") || ua.contains("iPad");
+        boolean deskMac = ua.contains("Macintosh");
+        JSONObject o = new JSONObject();
+        try {
+            int sw, sh, ah, cores, mem, touch;
+            double dpr;
+            String platform, lang, gv, gr;
+            if (desk) {
+                int[][] ds = { {1366,768,728}, {1440,900,860}, {1536,864,824}, {1600,900,860},
+                        {1920,1080,1040}, {2560,1440,1400} };
+                int[] d = ds[h % ds.length];
+                sw = d[0]; sh = d[1]; ah = d[2];
+                dpr = new double[]{1.0, 1.25, 1.5, 2.0}[h % 4];
+                cores = new int[]{8, 12, 16}[h % 3];
+                mem = new int[]{8, 16, 32}[h % 3];
+                touch = 0;
+                platform = deskMac ? "MacIntel" : "Win32";
+                lang = "zh-CN";
+                if (deskMac) { gv = "Apple"; gr = "Apple M2"; }
+                else if (h % 2 == 0) { gv = "Google Inc. (NVIDIA)"; gr = "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)"; }
+                else { gv = "Google Inc. (Intel)"; gr = "ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)"; }
+            } else {
+                int[][] ms = { {360,780,720}, {360,800,740}, {393,873,813}, {402,874,814},
+                        {411,891,831}, {412,915,855}, {384,854,794}, {428,926,866}, {430,932,872} };
+                int[] d = ms[h % ms.length];
+                sw = d[0]; sh = d[1]; ah = d[2];
+                dpr = new double[]{2.0, 2.625, 2.75, 3.0, 3.5}[h % 5];
+                cores = new int[]{6, 8}[h % 2];
+                mem = new int[]{4, 6, 8, 12}[h % 4];
+                touch = 5;
+                if (ios) {
+                    platform = ua.contains("iPad") ? "iPad" : "iPhone";
+                    lang = ua.contains("en-US") ? "en-US" : "zh-CN";
+                    gv = "Apple Inc."; gr = "Apple GPU";
+                } else if (ua.contains("OpenHarmony") || ua.contains("ArkWeb")) {
+                    platform = "Linux armv8l"; lang = "zh-CN";
+                    gv = "Huawei"; gr = "Maleoon 910";
+                } else {
+                    platform = "Linux armv8l";
+                    lang = ua.contains("en-US") ? "en-US" : "zh-CN";
+                    String[][] g = { {"Qualcomm", "Adreno (TM) 740"}, {"ARM", "Mali-G715"},
+                            {"Qualcomm", "Adreno 750"}, {"ARM", "Mali-G78 MP14"},
+                            {"Qualcomm", "Adreno 730"}, {"Imagination Technologies", "PowerVR GM 9446"} };
+                    String[] gg = g[h % g.length];
+                    gv = gg[0]; gr = gg[1];
+                }
+            }
+            o.put("ua", ua);
+            o.put("w", sw); o.put("h", sh); o.put("ah", ah);
+            o.put("dpr", dpr); o.put("cores", cores); o.put("mem", mem); o.put("touch", touch);
+            o.put("platform", platform); o.put("lang", lang); o.put("gv", gv); o.put("gr", gr);
+        } catch (Throwable ignored) { }
+        return o;
+    }
+
+    private String fpSig(int idx) {
+        JSONObject o = fpOf(idx);
+        return o.optInt("w") + "x" + o.optInt("h") + "@" + o.optDouble("dpr", 1)
+                + "|" + o.optInt("cores") + "|" + o.optInt("mem") + "|"
+                + o.optString("gv") + "|" + o.optString("gr");
+    }
+
+    private String fpShort(int idx) {
+        JSONObject o = fpOf(idx);
+        return o.optInt("w") + "×" + o.optInt("h") + " · "
+                + String.format(java.util.Locale.US, "%.1fx", o.optDouble("dpr", 1));
+    }
+
+    private String fpDetail(int idx) {
+        JSONObject o = fpOf(idx);
+        return fpShort(idx) + " · " + o.optInt("cores") + "核/" + o.optInt("mem") + "GB · "
+                + o.optString("gv") + " " + o.optString("gr") + " · " + o.optString("lang");
+    }
+
+    /** 注入身份包。screen/DPR/CPU/内存/GPU 只在本窗口的 WebView 里生效，互不影响 */
+    private void injectWinFp(WebView vw, int idx) {
+        if (vw == null) return;
+        try { vw.evaluateJavascript(fpJs(fpOf(idx)), null); } catch (Throwable ignored) { }
+    }
+
+    private String fpJs(JSONObject p) {
+        return "(function(p){try{"
+                + "var n=window.navigator;"
+                + "function S(o,k,v){try{Object.defineProperty(o,k,{get:function(){return v;},configurable:true});}catch(e){}}"
+                + "if(p.ua)S(n,'userAgent',p.ua);S(n,'platform',p.platform);S(n,'language',p.lang);"
+                + "S(n,'languages',[p.lang,'zh-CN']);S(n,'hardwareConcurrency',p.cores);"
+                + "S(n,'deviceMemory',p.mem);S(n,'maxTouchPoints',p.touch);"
+                + "try{S(window,'devicePixelRatio',p.dpr);}catch(e){}"
+                + "try{S(screen,'width',p.w);S(screen,'height',p.h);S(screen,'availWidth',p.w);"
+                + "S(screen,'availHeight',p.ah);S(screen,'colorDepth',24);S(screen,'pixelDepth',24);}catch(e){}"
+                + "if(window.WebGLRenderingContext&&WebGLRenderingContext.prototype.getParameter){"
+                + "var g=WebGLRenderingContext.prototype.getParameter;"
+                + "WebGLRenderingContext.prototype.getParameter=function(x){"
+                + "if(x===37445)return p.gv;if(x===37446)return p.gr;return g.call(this,x);};}"
+                + "}catch(e){}})(" + p.toString() + ");";
+    }
+
+    private int fpReadyCount() {
+        ensureUaSlots();
+        return tabUrls.size();
+    }
+
+    /** 身份包重复数：设备参数签名相同的窗口数（UA 不重复时正常为 0） */
+    private int fpDuplicateCount() {
+        ensureUaSlots();
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        int dup = 0;
+        for (int i = 0; i < tabUrls.size(); i++) {
+            String sig = fpSig(i);
+            if (!seen.add(sig)) dup++;
+        }
+        return dup;
+    }
+
+    /** 把全部活着的窗口重新注入身份包；当前窗重载一次，确保网站从头看到新身份 */
+    private void refreshAllFp() {
+        ensureWinSlots();
+        for (int i = 0; i < tabUrls.size(); i++) {
+            WebView vw = i < winWebs.size() ? winWebs.get(i) : null;
+            if (vw != null) {
+                applyWinUa(i, vw);
+                injectWinFp(vw, i);
+            }
+        }
+        if (web != null) {
+            try { web.reload(); } catch (Throwable ignored) { }
+        }
+        Toast.makeText(this, "已重刷 " + tabUrls.size() + " 个窗口的完整身份包，当前窗正在重载", Toast.LENGTH_SHORT).show();
+        logMsg("（身份包）重刷全部：" + tabUrls.size() + " 个窗口");
+    }
+
     /** 只有“手机/平板/国内浏览器/常用 App”才拿来给窗口自动分配，桌面和爬虫不参与 */
     private boolean isWindowUaPreset(String name) {
         if (name == null || name.length() == 0) return false;
@@ -7661,6 +7818,7 @@ public class MainActivity extends Activity {
                 "UC", "夸克", "百度", "搜狗", "360", "2345", "猎豹", "傲游", "世界之窗", "华为", "小米",
                 "OPPO", "vivo", "荣耀", "三星", "一加", "真我", "iQOO", "魅族", "努比亚", "红魔", "索尼",
                 "华硕", "摩托罗拉", "中兴", "联想", "HarmonyOS", "Alook", "Via", "X 浏览器", "Firefox Focus",
+                "Edge", "Opera", "Brave", "Vivaldi", "搜狗", "360", "2345",
                 "DuckDuckGo", "Yandex", "Opera GX", "Telegram", "LINE", "Facebook", "Instagram", "X（Twitter）",
                 "Snapchat", "Pinterest", "Reddit", "LinkedIn", "YouTube", "Spotify", "Netflix", "Amazon" };
         for (String k : keys) if (name.contains(k)) return true;
@@ -7745,6 +7903,36 @@ public class MainActivity extends Activity {
                         + (1 + n % 9) + "." + (100 + n % 900);
                 else if ("三星".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.0.0 Mobile Safari/537.36 SamsungBrowser/27."
                         + (n % 10) + " Chrome/" + c + ".0.0.0";
+                else if ("OPPO".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 HeyTapBrowser/46."
+                        + (1 + n % 9) + ".0.1";
+                else if ("一加".equals(fam) || "真我".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 HeyTapBrowser/45."
+                        + (1 + n % 9) + ".0.1";
+                else if ("vivo".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 VivoBrowser/26."
+                        + (n % 10) + ".0.1";
+                else if ("荣耀".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 HonorBrowser/15."
+                        + (1 + n % 9) + "." + (300 + n % 200);
+                else if ("魅族".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 MZBrowser/11."
+                        + (n % 10);
+                else if ("努比亚".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 NubiaBrowser/15."
+                        + (n % 10);
+                else if ("红魔".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 RedMagic/10."
+                        + (n % 10);
+                else if ("索尼".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                else if ("华硕".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                else if ("摩托罗拉".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                else if ("中兴".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                else if ("联想".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
+                else if ("Edge".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36 EdgA/" + (140 + n % 3) + ".0."
+                        + (3000 + n % 400) + "." + (50 + n % 50);
+                else if ("Opera".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36 OPR/" + (88 + n % 8) + ".0.0.0";
+                else if ("Brave".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36 Brave/1." + (70 + n % 9);
+                else if ("Vivaldi".equals(fam)) tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36 Vivaldi/7." + (1 + n % 9);
+                else if ("搜狗".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 SogouMobileBrowser/17."
+                        + (n % 10) + ".0.210";
+                else if ("360".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.6261.120 Mobile Safari/537.36 360 Aphone Browser (13."
+                        + (n % 10) + ".1.1200)";
+                else if ("2345".equals(fam)) tail = "Version/4.0 Chrome/" + c + ".0.4896.58 Mobile Safari/537.36 2345Browser/10."
+                        + (n % 10) + ".0";
                 else tail = "Chrome/" + c + ".0.0.0 Mobile Safari/537.36";
                 ua = base + tail;
             }
@@ -13131,6 +13319,37 @@ public class MainActivity extends Activity {
         logMsg("（标识中心）补齐不重复：" + fixed + " 个");
     }
 
+    /** 身份包总览：每窗一套 UA + 屏幕/DPR/CPU/内存/GPU，可一键重刷 */
+    private void fpCenterDialog() {
+        ensureUaSlots();
+        StringBuilder sb = new StringBuilder();
+        sb.append("每窗一套独立身份，网站看到的不只是 UA。\n")
+          .append("窗口 ").append(tabUrls.size()).append(" 个 · 身份包 ").append(fpReadyCount())
+          .append(" 套 · 参数重复 ").append(fpDuplicateCount()).append(" 个\n")
+          .append("锁定标识的窗口，整套设备参数也一起锁定。\n\n");
+        int shown = Math.min(tabUrls.size(), 30);
+        for (int i = 0; i < shown; i++) {
+            sb.append(i == tabCur ? "▶ " : "  ").append("第 ").append(i + 1).append("窗 · ")
+              .append(cut(uaShortLabel(i), 12)).append(uaLocked(i) ? " · 锁定" : "").append("\n    ")
+              .append(fpDetail(i)).append("\n");
+        }
+        if (tabUrls.size() > shown) sb.append("…… 另有 ").append(tabUrls.size() - shown).append(" 个窗口\n");
+        new AlertDialog.Builder(this, R.style.ABDialog)
+                .setTitle("每窗完整身份包")
+                .setMessage(sb.toString())
+                .setPositiveButton("重刷全部", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { refreshAllFp(); }
+                })
+                .setNeutralButton("只看当前窗", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        Toast.makeText(MainActivity.this, "第 " + (tabCur + 1) + " 窗：" + fpDetail(tabCur),
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("关闭", null)
+                .show();
+    }
+
     private void uaCenterDialog() {
         ensureUaSlots();
         final Dialog dlg = new Dialog(this);
@@ -13153,8 +13372,10 @@ public class MainActivity extends Activity {
         try { title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
         head.addView(title);
         TextView sub = new TextView(this);
-        sub.setText("内置 " + UA_PRESETS.length + " 条 · 可自动分配 " + uaPoolCount() + " 条 · "
-                + tabUrls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）");
+        sub.setText("内置 " + UA_PRESETS.length + " 条 + 无限合成 · 可自动分配 " + uaPoolCount() + " 条 · "
+                + tabUrls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）\n"
+                + "完整身份包 " + fpReadyCount() + "/" + tabUrls.size()
+                + "（设备参数重复 " + fpDuplicateCount() + "）");
         sub.setTextSize(10.5f);
         sub.setTextColor(0xFF8FA3BF);
         sub.setPadding(0, dp(3), 0, 0);
@@ -13247,6 +13468,19 @@ public class MainActivity extends Activity {
             }
         });
         ops.addView(fix, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView fp = new TextView(this);
+        fp.setText("身份包");
+        fp.setTextSize(12f);
+        fp.setTextColor(0xFF9CC0FF);
+        fp.setGravity(Gravity.CENTER);
+        fp.setPadding(dp(8), dp(9), dp(8), dp(9));
+        fp.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF394250, dp(9)));
+        fp.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { dlg.dismiss(); fpCenterDialog(); }
+        });
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, -2, 1f);
+        flp.leftMargin = dp(6);
+        ops.addView(fp, flp);
         TextView lib = new TextView(this);
         lib.setText("标识库");
         lib.setTextSize(12f);
@@ -13268,7 +13502,7 @@ public class MainActivity extends Activity {
             }
         });
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, -2, 1f);
-        llp.leftMargin = dp(8);
+        llp.leftMargin = dp(6);
         ops.addView(lib, llp);
         body.addView(ops);
 
@@ -13296,7 +13530,7 @@ public class MainActivity extends Activity {
             no.setBackgroundDrawable(roundBox(i == tabCur ? 0xFF3D7BFF : 0xFF4A5564, 0, dp(10)));
             row.addView(no, new LinearLayout.LayoutParams(dp(22), dp(22)));
             TextView name = new TextView(this);
-            name.setText(uaShortLabel(i) + (uaLocked(i) ? " · 已锁定" : ""));
+            name.setText(uaShortLabel(i) + " · " + fpShort(i) + (uaLocked(i) ? " · 锁定" : ""));
             name.setTextSize(11.5f);
             name.setTextColor(i == tabCur ? 0xFFDCE9FF : 0xFFE6EBF2);
             name.setSingleLine(true);
@@ -13383,7 +13617,7 @@ public class MainActivity extends Activity {
         for (String a : app) if (n.contains(a)) return "应用内";
         String[] br = { "UC", "夸克", "百度浏览器", "QQ 浏览器", "搜狗", "360", "2345", "猎豹",
                 "傲游", "世界之窗", "Alook", "Via", "X 浏览器", "Firefox", "DuckDuckGo",
-                "Yandex", "Opera", "Chrome", "Edge", "Safari", "三星 Internet" };
+                "Yandex", "Opera", "Chrome", "Edge", "Safari", "三星 Internet", "Brave", "Vivaldi" };
         for (String b : br) if (n.contains(b)) return "浏览器";
         String[] ph = { "Android", "iPhone", "iPad", "华为", "小米", "OPPO", "vivo", "荣耀",
                 "三星", "一加", "真我", "iQOO", "魅族", "努比亚", "红魔", "索尼", "华硕",
@@ -13667,6 +13901,8 @@ public class MainActivity extends Activity {
 
     private void smartUa(String url) {
         try {
+            /* 本窗已有独立标识时，智能标识绝不覆盖：否则多窗口身份会被全局 UA 串掉 */
+            if (hasOwnUa(tabCur)) return;
             if (!getSharedPreferences("ab_ui", 0).getBoolean("ua_smart", false)) return;
             if (url == null || !url.startsWith("http")) return;
             String host = android.net.Uri.parse(url).getHost();
