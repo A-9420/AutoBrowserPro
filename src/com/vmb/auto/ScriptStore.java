@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.security.MessageDigest;
 
 /** 脚本集（步骤列表）+ 全局设置 */
 public class ScriptStore {
@@ -39,6 +40,8 @@ public class ScriptStore {
     public static final String T_RAND_SLEEP = "rand_sleep";
     public static final String T_CLOSE_WIN = "close_win";
     public static final String T_CLIP = "clip";
+    /** 原版 type_base：在脚本中途写全局变量，格式 param 每行「名字=值」 */
+    public static final String T_BASE = "base";
 
     /** 与原版「脚本类型」顺序一致 */
     public static final String[] TYPES = {
@@ -46,7 +49,7 @@ public class ScriptStore {
             T_LOGIC_TEXT, T_LOGIC_TIME, T_LOGIC_NUM, T_CAPTCHA, T_COMPARE_NUM, T_TEXT_REPLACE,
             T_PAUSE, T_STOP, T_NEW_WINDOW, T_SLEEP, T_BACK, T_FORWARD, T_CLICK_IMAGE,
             T_SCRIPT_INFO, T_NOTICE, T_CONTROL, T_RESET_LIMIT,
-            T_JS, T_RAND_SLEEP, T_CLOSE_WIN, T_CLIP
+            T_JS, T_RAND_SLEEP, T_CLOSE_WIN, T_CLIP, T_BASE
     };
 
     public static final String[] TYPE_LABELS = {
@@ -54,7 +57,7 @@ public class ScriptStore {
             "逻辑脚本-出现文字", "逻辑脚本-时间对比", "逻辑脚本-数值对比", "验证码图片识别", "数值对比",
             "网页文字替换", "脚本暂停", "脚本停止", "新建窗口并执行脚本", "延时脚本", "网页后退",
             "网页前进", "点击图片", "脚本说明", "通知栏提醒", "控制脚本开关", "重置限制次数",
-            "执行JavaScript", "随机延时", "关闭当前窗口", "复制文字到剪贴板"
+            "执行JavaScript", "随机延时", "关闭当前窗口", "复制文字到剪贴板", "设置全局变量"
     };
 
     private static final String[] INFOS = {
@@ -85,7 +88,8 @@ public class ScriptStore {
             "*在页面里执行一段 JavaScript（可用 AB.xxx 接口）",
             "*在设定的最短/最长毫秒之间随机等一会儿",
             "*关掉当前这个窗口，切到剩下的窗口",
-            "*把一段文字放进系统剪贴板"
+            "*把一段文字放进系统剪贴板",
+            "*在脚本中途写入全局变量，参数每行「名字=值」，后续步骤用 {{名字}} 或 ${名字} 引用"
     };
 
     public static String infoOf(String type) {
@@ -174,7 +178,7 @@ public class ScriptStore {
         if (l.equals("type_change_script")) return T_CHANGE_SCRIPT;
         if (l.equals("type_run_plugin")) return T_RUN_PLUGIN;
         if (l.equals("type_logic_textappear")) return T_LOGIC_TEXT;
-        if (l.equals("type_logic_comparetime")) return T_LOGIC_TIME;
+        if (l.equals("type_logic_comparetime") || l.equals("type_logic_localtime_old")) return T_LOGIC_TIME;
         if (l.equals("type_logic_compare_num")) return T_LOGIC_NUM;
         if (l.equals("type_captcha_img_rec")) return T_CAPTCHA;
         if (l.equals("type_compare_num")) return T_COMPARE_NUM;
@@ -190,6 +194,9 @@ public class ScriptStore {
         if (l.equals("type_script_notice")) return T_NOTICE;
         if (l.equals("type_control_enable")) return T_CONTROL;
         if (l.equals("type_reset_limitcount")) return T_RESET_LIMIT;
+        if (l.equals("type_reset_limitcount_old")) return T_RESET_LIMIT;
+        if (l.equals("type_base") || l.equals("全局变量") || l.equals("设置全局变量")) return T_BASE;
+        if (l.equals("type_run_javascript") || l.equals("type_javascript")) return T_JS;
         return null;
     }
 
@@ -388,6 +395,8 @@ public class ScriptStore {
             head.put("执行延迟", data.optInt("delay", 2000));
             head.put("时间单位", "毫秒");
             head.put("循环次数", data.optInt("loop", 3));
+            JSONObject vars = data.optJSONObject("vars");
+            if (vars != null && vars.length() > 0) head.put("全局变量", vars);
         } catch (Exception ignored) { }
         sb.append(head.toString()).append("\n");
         JSONArray arr = data.optJSONArray("steps");
@@ -459,6 +468,8 @@ public class ScriptStore {
             } else if (T_RAND_SLEEP.equals(type)) {
                 o.put("最短", s.optInt("min_ms", 500));
                 o.put("最长", s.optInt("max_ms", 3000));
+            } else if (T_BASE.equals(type)) {
+                o.put("参数", s.optString("param", ""));
             } else {
                 String pv = s.optString("param", "");
                 if (pv.length() > 0) o.put("参数", pv);
@@ -472,5 +483,76 @@ public class ScriptStore {
             if (af.length() > 0) o.put("后置文", af);
         } catch (Exception ignored) { }
         return o;
+    }
+
+    /** 4.14.90 安全打包：校验头 + SHA-256，旧版导入器看到 #ABPACK2 会直接报“不是脚本”，不会误执行 */
+    public static String wrapPack(String body) {
+        try {
+            String sha = sha256(body);
+            return "#ABPACK2\n#SHA256:" + sha + "\n" + body;
+        } catch (Exception e) {
+            return body;
+        }
+    }
+
+    /** 去掉 4.14.90 安全打包头；校验失败返回 null，调用方必须按“包损坏”处理，禁止继续解析 */
+    public static String unwrapPack(String text) {
+        if (text == null) return null;
+        String t = text;
+        if (t.startsWith("\uFEFF")) t = t.substring(1);
+        if (!t.startsWith("#ABPACK2")) return t;
+        int p1 = t.indexOf('\n');
+        if (p1 < 0) return null;
+        int p2 = t.indexOf('\n', p1 + 1);
+        if (p2 < 0) return null;
+        String head = t.substring(p1 + 1, p2).trim();
+        String body = t.substring(p2 + 1);
+        if (!head.startsWith("#SHA256:")) return null;
+        try {
+            if (!sha256(body).equalsIgnoreCase(head.substring(8).trim())) return null;
+        } catch (Exception e) {
+            return null;
+        }
+        return body;
+    }
+
+    private static String sha256(String s) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] d = md.digest(s.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < d.length; i++) sb.append(String.format("%02x", d[i] & 0xff));
+        return sb.toString();
+    }
+
+    /**
+     * 全局变量替换：支持 {{名字}} 与 ${名字}，只替换步骤里的字符串值。
+     * 返回副本，绝不动列表里的原步骤，避免执行一次就把脚本里的占位符改成死值。
+     */
+    public static JSONObject applyVars(JSONObject step, JSONObject vars) {
+        if (step == null || vars == null || vars.length() == 0) return step;
+        try {
+            JSONObject out = new JSONObject(step.toString());
+            java.util.Iterator<String> it = out.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                Object v = out.opt(k);
+                if (!(v instanceof String)) continue;
+                String s = (String) v;
+                for (int pass = 0; pass < 3; pass++) {
+                    String before = s;
+                    java.util.Iterator<String> vi = vars.keys();
+                    while (vi.hasNext()) {
+                        String name = vi.next();
+                        String val = vars.optString(name, "");
+                        s = s.replace("{{" + name + "}}", val).replace("${" + name + "}", val);
+                    }
+                    if (s.equals(before)) break;
+                }
+                out.put(k, s);
+            }
+            return out;
+        } catch (Exception e) {
+            return step;
+        }
     }
 }

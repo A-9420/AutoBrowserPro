@@ -30,6 +30,10 @@ public class Js {
 
     /** 把一个步骤编译成「执行完回调 Android.stepDone」的 JS 片段 */
     public static String stepCode(JSONObject s) {
+        return stepCode(s, false);
+    }
+
+    public static String stepCode(JSONObject s, boolean formSubmitCompat) {
         String type = s.optString("type");
         String param = s.optString("param", "");
         /* 双保险：param 空时回退 text_clicked，避免“空文字 = 点第一个可点元素” */
@@ -68,7 +72,7 @@ public class Js {
             }
             arr.append("]");
             body.append("await AB.submitMulti(").append(arr).append(", ").append(q(s.optString("btn", "")))
-                    .append(", ").append(index).append(", ").append(regex).append(");");
+                    .append(", ").append(index).append(", ").append(regex).append(", ").append(formSubmitCompat).append(");");
         } else if (ScriptStore.T_TEXT_REPLACE.equals(type)) {
             body.append("await AB.replaceText(").append(q(s.optString("old_text", ""))).append(", ")
                     .append(q(s.optString("change_to", ""))).append(", ").append(s.optInt("appear_num", 0)).append(");");
