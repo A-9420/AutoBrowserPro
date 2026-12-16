@@ -1,8 +1,5 @@
 name: sync-4.14.89
-on:
-  push:
-    paths:
-      - '.release-trigger'
+on: push
 permissions:
   contents: write
 jobs:
@@ -14,11 +11,13 @@ jobs:
           fetch-depth: 0
       - name: Apply 4.14.89 patch
         run: |
+          if git log -1 --pretty=%s | grep -q '4.14.89'; then echo already-synced; exit 0; fi
           curl -fsSL https://dpaste.org/eKbxX/raw/ -o /tmp/ab89.patch
           git apply --check -p1 /tmp/ab89.patch
           git apply -p1 /tmp/ab89.patch
       - name: Commit
         run: |
+          if git diff --quiet; then echo nothing-to-commit; exit 0; fi
           git config user.name 'A-9420'
           git config user.email '102840462+A-9420@users.noreply.github.com'
           git add -A
