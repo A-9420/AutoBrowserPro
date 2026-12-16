@@ -16,7 +16,7 @@ jobs:
       - name: Apply 4.14.89 patch
         run: |
           if grep -q 'versionCode="500"' AndroidManifest.xml; then echo already-synced; exit 0; fi
-          curl -fsSL https://dpaste.org/eKbxX/raw/ -o /tmp/ab89.patch
+          curl -fsSL https://dpaste.org/zOphX/raw/ -o /tmp/ab89.patch
           git apply --check -p1 /tmp/ab89.patch
           git apply -p1 /tmp/ab89.patch
       - name: Commit
