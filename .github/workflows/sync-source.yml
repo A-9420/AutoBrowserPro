@@ -19,9 +19,9 @@ jobs:
       - name: Fetch 4.14.84 patches
         run: |
           set -e
-          curl -fL --retry 2 --max-time 90 -o /tmp/m.patch "https://p9-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/4acab688eed84315b782d74b5a10bdb6.patch?lk3s=8e244e95&rcl=20261216194136E8440B5826C20FFA5767&rrcfp=cb23d0ed&x-expires=1798026483&x-signature=4eP1ebuppTW4l9igdGOApSv64bQ%3D"
-          curl -fL --retry 2 --max-time 60 -o /tmp/r.patch "https://aka.doubaocdn.com/s/LKUjML9VnT"
-          curl -fL --retry 2 --max-time 60 -o /tmp/b.patch "https://aka.doubaocdn.com/s/wAfqnnPVtj"
+          curl -fL --retry 3 --max-time 90 -o /tmp/m.patch "https://filebin.net/auto84x7/main.patch"
+          curl -fL --retry 3 --max-time 60 -o /tmp/r.patch "https://filebin.net/auto84x7/rest.patch"
+          curl -fL --retry 3 --max-time 60 -o /tmp/b.patch "https://filebin.net/auto84x7/build.patch"
           head -c3 /tmp/m.patch | grep -- '---'
           wc -c /tmp/m.patch /tmp/r.patch /tmp/b.patch
       - name: Apply patches
