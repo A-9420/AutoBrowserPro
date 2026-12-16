@@ -115,6 +115,8 @@ public class UpdateChecker {
                 if (seg.length >= 5) {
                     list.add("https://cdn.jsdelivr.net/gh/" + seg[1] + "/" + seg[2] + "@" + seg[3] + "/" + seg[4]);
                     list.add("https://raw.gitmirror.com/" + seg[1] + "/" + seg[2] + "/" + seg[3] + "/" + seg[4]);
+                    /* GitHub API 走默认分支，不吃 raw 的 CDN 缓存，raw/jsDelivr 滞后时兜底 */
+                    list.add("https://api.github.com/repos/" + seg[1] + "/" + seg[2] + "/contents/" + seg[4]);
                 }
             }
         } catch (Throwable ignored) { }
@@ -139,7 +141,14 @@ public class UpdateChecker {
             c.setRequestProperty("Pragma", "no-cache");
             c.setInstanceFollowRedirects(true);
             c.setRequestProperty("User-Agent", "AutoBrowserPro-Update");
-            c.setRequestProperty("Accept", "application/json,*/*");
+            boolean api = false;
+            try { api = "api.github.com".equals(new java.net.URI(addr).getHost()); } catch (Throwable ignored) { }
+            if (api) {
+                c.setRequestProperty("Accept", "application/vnd.github.raw+json");
+                c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            } else {
+                c.setRequestProperty("Accept", "application/json,*/*");
+            }
             int code = c.getResponseCode();
             if (code != 200) throw new Exception("HTTP " + code);
             InputStream is = c.getInputStream();
