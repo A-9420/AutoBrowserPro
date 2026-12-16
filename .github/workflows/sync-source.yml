@@ -16,18 +16,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Apply source patches
+      - name: Apply 4.14.80 patches
         run: |
-          rm -f patches/4.14.79.patch
-          for p in patches/4.14.79-*.patch; do
+          for p in patches/4.14.80-*.patch; do
             if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
+            echo "apply $p"
+            git apply "$p"
           done
-          git apply patches/4.14.79-rest.patch
-          git apply patches/4.14.79-build.patch
-          git apply patches/4.14.79-ui.patch
-          git apply patches/4.14.79-layout.patch
-          git apply patches/4.14.79-update.patch
-          git apply patches/4.14.79-main.patch
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
@@ -36,6 +31,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.79 (vc490)"
+            git commit -m "sync source 4.14.80 (vc491) 真多窗口"
             git push
           fi
