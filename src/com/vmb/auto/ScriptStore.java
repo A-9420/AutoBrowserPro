@@ -206,6 +206,7 @@ public class ScriptStore {
             String t = s.optString("type", "");
             if (t.length() == 0) t = s.optString("t", "");
             if (t.length() == 0) t = s.optString("类型", "");
+            if (t.length() == 0) t = s.optString("脚本类型", "");
             s.put("type", normalizeType(t));
 
             if (s.optString("param", "").length() == 0) {
@@ -213,9 +214,15 @@ public class ScriptStore {
                 if (alt.length() == 0) alt = s.optString("word", "");
                 if (alt.length() == 0) alt = s.optString("value", "");
                 if (alt.length() == 0) alt = s.optString("参数", "");
+                if (alt.length() == 0) alt = s.optString("点击文字", "");
+                if (alt.length() == 0) alt = s.optString("输入内容", "");
+                if (alt.length() == 0) alt = s.optString("网址", "");
                 if (alt.length() > 0) s.put("param", alt);
             }
-            if (!s.has("index")) s.put("index", s.optInt("idx", s.optInt("序号", 0)));
+            if (!s.has("index") || s.optInt("index", 0) == 0) {
+                int idx = s.optInt("idx", s.optInt("序号", s.optInt("多个筛选", 0)));
+                if (idx != 0) s.put("index", idx);
+            }
             /* exact 可能是 true / "true" / "1" / "是"，老脚本和手写脚本里都有，统一按布尔解析 */
             boolean ex = s.optBoolean("exact", false) || s.optBoolean("exactly", false) || s.optBoolean("精确", false);
             String exs = s.optString("exact", "").trim().toLowerCase();
@@ -223,6 +230,7 @@ public class ScriptStore {
             /* 原版 3.4.1 的字段名是 click_only_text_equal，导入老脚本必须认 */
             String ce = s.optString("click_only_text_equal", "").trim().toLowerCase();
             if (ce.equals("1") || ce.equals("true") || ce.equals("是") || ce.equals("完全匹配")) ex = true;
+            if (!ex) ex = s.optBoolean("是否精确", s.optBoolean("精确匹配", false));
             s.put("exact", ex);
             /* 关键：编辑器里点的是 text_clicked，执行引擎读 param。
                外部 .zds 只有 text_clicked 时 param 为空，JS 收到空文字会退化成“点页面第一个可点元素”，
@@ -239,7 +247,7 @@ public class ScriptStore {
             }
             if (T_SUBMIT.equals(s.optString("type"))) {
                 if (s.optString("param", "").length() == 0) s.put("param", s.optString("inputlist", ""));
-                if (s.optString("btn", "").length() == 0) s.put("btn", s.optString("but_str", ""));
+                if (s.optString("btn", "").length() == 0) s.put("btn", s.optString("but_str", s.optString("按钮文字", s.optString("按钮", ""))));
                 if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
                 if (!s.has("regex")) {
                     String rg = s.optString("input_reg_transform", "").trim().toLowerCase();
@@ -250,11 +258,72 @@ public class ScriptStore {
                     s.put("keep", ke.equals("1") || ke.equals("true") || ke.equals("是"));
                 }
             }
-            if (!s.has("delay")) s.put("delay", s.optInt("delay", s.optInt("延时", 0)));
-            if (!s.has("before")) s.put("before", s.optString("前置", ""));
-            if (!s.has("after")) s.put("after", s.optString("后置", ""));
+            String ty = s.optString("type");
+            if (T_GOTO.equals(ty) && s.optString("param", "").length() == 0) {
+                s.put("param", s.optString("网址", s.optString("进入网址", "")));
+            }
+            if (T_NEW_WINDOW.equals(ty)) {
+                if (s.optString("enter_site", "").length() == 0) s.put("enter_site", s.optString("网址", s.optString("param", "")));
+                if (s.optString("window_name", "").length() == 0) s.put("window_name", s.optString("窗口名称", ""));
+            }
+            if (T_TEXT_REPLACE.equals(ty)) {
+                if (s.optString("old_text", "").length() == 0) s.put("old_text", s.optString("原文字", ""));
+                if (s.optString("change_to", "").length() == 0) s.put("change_to", s.optString("新文字", ""));
+            }
+            if (T_JS.equals(ty) && s.optString("code", "").length() == 0) {
+                s.put("code", s.optString("代码", s.optString("param", "")));
+            }
+            if ((T_NOTICE.equals(ty) || T_CLIP.equals(ty)) && s.optString("content", "").length() == 0) {
+                s.put("content", s.optString("内容", s.optString("param", "")));
+            }
+            if (T_SCRIPT_INFO.equals(ty) && s.optString("info", "").length() == 0) {
+                s.put("info", s.optString("说明", s.optString("param", "")));
+            }
+            if ((T_RUN_LOCAL.equals(ty) || T_CHANGE_SCRIPT.equals(ty)) && s.optString("script_name", "").length() == 0) {
+                s.put("script_name", s.optString("脚本名称", s.optString("param", "")));
+            }
+            if (T_RUN_PLUGIN.equals(ty) && s.optString("plugin", "").length() == 0) {
+                s.put("plugin", s.optString("插件名", s.optString("param", "")));
+            }
+            if (T_RAND_SLEEP.equals(ty)) {
+                if (s.optInt("min_ms", 0) == 0) s.put("min_ms", s.optInt("最短", 500));
+                if (s.optInt("max_ms", 0) == 0) s.put("max_ms", s.optInt("最长", 3000));
+            }
+            if (T_SLEEP.equals(ty)) {
+                int ms = s.optInt("delay", 0);
+                if (ms == 0) ms = s.optInt("延时", 0);
+                if (ms == 0) {
+                    try { ms = Integer.parseInt(s.optString("param", "0").trim()); } catch (Exception ignored) { }
+                }
+                if (ms > 0) s.put("delay", ms);
+            }
+            if (s.optInt("delay", 0) == 0) {
+                int dly = s.optInt("单独延迟", s.optInt("延迟", 0));
+                if (dly != 0) s.put("delay", dly);
+            }
+            if (s.optString("before", "").length() == 0) {
+                String bf = s.optString("前置文", s.optString("前置文字", s.optString("前置", "")));
+                if (bf.length() > 0) s.put("before", bf);
+            }
+            if (s.optString("after", "").length() == 0) {
+                String af = s.optString("后置文", s.optString("后置文字", s.optString("后置", "")));
+                if (af.length() > 0) s.put("after", af);
+            }
+            if (s.optString("wait", "").length() == 0) {
+                String w = s.optString("出现文字", s.optString("等待文字", ""));
+                if (w.length() > 0) s.put("wait", w);
+            }
             if (!s.has("level")) s.put("level", 1);
-            if (!s.has("wait")) s.put("wait", "");
+            int rep = s.optInt("repeat", 0);
+            if (rep == 0) {
+                int r2 = s.optInt("重复次数", 0);
+                if (r2 != 0) s.put("repeat", r2);
+            }
+            int lim = s.optInt("limit", 0);
+            if (lim == 0) {
+                int l2 = s.optInt("限制次数", 0);
+                if (l2 != 0) s.put("limit", l2);
+            }
         } catch (Exception ignored) { }
     }
 
