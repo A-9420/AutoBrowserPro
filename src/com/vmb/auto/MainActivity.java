@@ -39,7 +39,6 @@ import android.webkit.WebViewClient;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -47,7 +46,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.ListView;
 import android.widget.ProgressBar;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -65,12 +63,10 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private WebView web;
+    private final WindowStore winStore = new WindowStore();
     private FrameLayout webHost;
-    private final java.util.ArrayList<WebView> winWebs = new java.util.ArrayList<WebView>();
-    /** 4.14.88 每窗 Cookie 容器：与 tabUrls 一一对应 */
-    private final java.util.ArrayList<WinCookieJar> winJars = new java.util.ArrayList<WinCookieJar>();
+    /** 4.14.88 每窗 Cookie 容器：与 winStore.urls 一一对应 */
     /** 该窗口是否需要用系统 CookieManager 回灌一次（首次导航 / 表单 POST 之后） */
-    private final java.util.ArrayList<Boolean> winCookieSeed = new java.util.ArrayList<Boolean>();
     private boolean cookieIsolation = true;
     private View trCover;
     private Runnable trCoverKill;
@@ -176,8 +172,8 @@ public class MainActivity extends Activity {
      * enterCtx() 把该窗状态装进全局字段，leaveCtx() 再写回。
      * 这样不需要把 1.7 万行里所有 web/runIdx 引用一次性重写。
      */
-    private final java.util.LinkedHashMap<Integer, RunCtx> runCtxs =
-            new java.util.LinkedHashMap<Integer, RunCtx>();
+    private final java.util.LinkedHashMap<Long, RunCtx> runCtxs =
+            new java.util.LinkedHashMap<Long, RunCtx>();
     private RunCtx activeCtx = null;
     private int batchMax = 2;
     private int batchActive = 0;
@@ -196,7 +192,8 @@ public class MainActivity extends Activity {
     private int batchOk = 0;
     private int batchFail = 0;
     private int batchSkip = 0;
-    private final java.util.ArrayList<Integer> batchQueue = new java.util.ArrayList<Integer>();
+    /** 批量队列只存稳定 wid，关窗/排序后不需要重排队列 */
+    private final java.util.ArrayList<Long> batchQueue = new java.util.ArrayList<Long>();
     private final StringBuilder batchReport = new StringBuilder();
     private int hlIdx = -1;
     private int failIdx = -1;
@@ -212,8 +209,6 @@ public class MainActivity extends Activity {
     private static boolean fastCache = true;
     private static String lastFinishKey = "";
     private static long lastSpent = 0;
-    private static String protoTryUrl = null;
-    private static long protoTryAt = 0;
     private static boolean blockAppJump = true;
     private static boolean autoUnmask = true;
     private static boolean autoTrans = false;
@@ -427,9 +422,9 @@ public class MainActivity extends Activity {
         }
         // 标签页/当前地址里残留的旧首页地址同步换掉，免得切标签又回到没改过的版本
         try {
-            for (int i = 0; i < tabUrls.size(); i++) {
-                String tu = tabUrls.get(i);
-                if (tu != null && (tu.equals(oldHome) || tu.startsWith("file:///android_asset/home/home.html"))) tabUrls.set(i, HOME);
+            for (int i = 0; i < winStore.urls.size(); i++) {
+                String tu = winStore.urls.get(i);
+                if (tu != null && (tu.equals(oldHome) || tu.startsWith("file:///android_asset/home/home.html"))) winStore.urls.set(i, HOME);
             }
             if (curUrl != null && (curUrl.equals(oldHome) || curUrl.startsWith("file:///android_asset/home/home.html"))) curUrl = HOME;
         } catch (Throwable ignored) { }
@@ -452,15 +447,11 @@ public class MainActivity extends Activity {
     }
     private int autoSec = 0;
     private String curUrl = "";
-    private final java.util.ArrayList<String> tabUrls = new java.util.ArrayList<String>();
-    private final java.util.ArrayList<String> tabTitles = new java.util.ArrayList<String>();
     private int tabCur = 0;
-    /** 每个窗口的独立标识（UA）：空串=跟随全局；和 tabUrls 一一下标对应 */
-    private final java.util.ArrayList<String> tabUas = new java.util.ArrayList<String>();
+    /** 每个窗口的独立标识（UA）：空串=跟随全局；和 winStore.urls 一一下标对应 */
     /** 新窗口自动分配标识时的轮转游标，保证连续新建不重复 */
     private int uaWinSeq = 0;
     /** 本窗标识是否锁定：锁定后不参与自动重排，仍占用唯一性判断 */
-    private final java.util.ArrayList<Boolean> tabUaLock = new java.util.ArrayList<Boolean>();
     /** 新窗标识分配策略：0=轮转，1=随机，2=指定族群（族内仍不重复） */
     private static final int UA_POLICY_ROTATE = 0;
     private static final int UA_POLICY_RANDOM = 1;
@@ -470,7 +461,6 @@ public class MainActivity extends Activity {
             "三星", "OPPO", "vivo", "荣耀", "一加", "真我", "魅族", "努比亚", "红魔", "索尼",
             "华硕", "摩托罗拉", "中兴", "联想", "搜狗", "360", "2345" };
     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
-    private final java.util.ArrayList<Boolean> tabLoading = new java.util.ArrayList<Boolean>();
     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
     private final java.util.ArrayList<String> tabRecent = new java.util.ArrayList<String>();
 
@@ -510,7 +500,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyNightToAll() {
-        for (int i = 0; i < winWebs.size(); i++) applyNightTo(winWebs.get(i));
+        for (int i = 0; i < winStore.webs.size(); i++) applyNightTo(winStore.webs.get(i));
     }
 
     /** 禁用系统休眠：只在脚本运行期间持有，退出/停止立即释放，避免长期耗电 */
@@ -565,7 +555,9 @@ public class MainActivity extends Activity {
         }, 2000);
         web = findViewById(R.id.web);
         try { webHost = (FrameLayout) web.getParent(); } catch (Throwable ignored) { }
-        winWebs.add(web);
+        /* 4.15.0：启动就建立一个完整窗口槽位，WebView 直接绑定，避免数组长度错位 */
+        winStore.add(HOME, "新窗口", "", false, false, new WinCookieJar(), false);
+        winStore.webs.set(0, web);
         trCover = findViewById(R.id.tr_cover);
         urlBar = findViewById(R.id.url);
         logView = findViewById(R.id.log);
@@ -702,9 +694,17 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        /* 返回键只保留这一条路径：以前 onKeyDown 和 onBackPressed 各写一套，
+           实体返回键总先被 onKeyDown 吃掉，双击退出和关闭设置页的逻辑永远走不到。 */
+        try {
+            if (activePop != null && activePop.isShowing()) { activePop.dismiss(); return; }
+        } catch (Throwable ignored) { }
+        if (menuDlg != null && menuDlg.isShowing()) { menuDlg.dismiss(); return; }
         if (settingsLayer != null) { closeSettings(); return; }
+        if (panelOpen) { setPanel(false); return; }
+        if (web != null && web.canGoBack()) { web.goBack(); return; }
         long now = System.currentTimeMillis();
-        // 双击返回：第一次只提示，2 秒内再按一次才真的退出，避免误触把正在跑的脚本关掉
+        /* 根页面双击返回才退出，第一次只提示，避免误触把正在跑的脚本关掉 */
         if (lastBackMs == 0 || now - lastBackMs > 2000) {
             lastBackMs = now;
             Toast.makeText(this, "再按一次返回退出（脚本与设置已自动保存）", Toast.LENGTH_SHORT).show();
@@ -712,7 +712,8 @@ public class MainActivity extends Activity {
         }
         lastBackMs = 0;
         try { saveData(); } catch (Throwable ignored) { }
-        super.onBackPressed();
+        stopRun("退出程序");
+        finish();
     }
 
     @Override
@@ -734,9 +735,7 @@ public class MainActivity extends Activity {
 
     /* ---------------- WebView ---------------- */
 
-    private void setupWeb(final WebView vw) { setupWeb(vw, 0); }
-
-    private void setupWeb(final WebView vw, final int winIdx) {
+    private void setupWeb(final WebView vw) {
         WebSettings s = vw.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -778,7 +777,7 @@ public class MainActivity extends Activity {
 
         devMode = getSharedPreferences("ab_ui", 0).getBoolean("dev_mode", false);
         WebView.setWebContentsDebuggingEnabled(devMode);
-        vw.addJavascriptInterface(new Bridge(winIdx), "Android");
+        vw.addJavascriptInterface(new Bridge(vw), "Android");
         try { vw.setDrawingCacheEnabled(viewCache); } catch (Throwable ignored) { }
 
         /* 原版手势控制：网页内左滑后退、右滑前进；不拦截正常滚动 */
@@ -839,7 +838,7 @@ public class MainActivity extends Activity {
                             String lu = url == null ? "" : url.toLowerCase(Locale.US);
                             if (req.isForMainFrame() || lu.contains("login") || lu.contains("signin")
                                     || lu.contains("passport") || lu.contains("auth") || lu.contains("sso")) {
-                                if (wpi < winCookieSeed.size()) winCookieSeed.set(wpi, Boolean.TRUE);
+                                if (wpi < winStore.cookieSeeds.size()) winStore.cookieSeeds.set(wpi, Boolean.TRUE);
                                 scheduleSeedJar(wpi, v == null ? url : v.getUrl());
                             }
                         } else if (req.isForMainFrame() && url.startsWith("http")) {
@@ -849,7 +848,7 @@ public class MainActivity extends Activity {
                                         v == null ? "" : v.getSettings().getUserAgentString());
                                 if (cr != null) return cr;
                             } else {
-                                if (wpi < winCookieSeed.size()) winCookieSeed.set(wpi, Boolean.TRUE);
+                                if (wpi < winStore.cookieSeeds.size()) winStore.cookieSeeds.set(wpi, Boolean.TRUE);
                             }
                         }
                     }
@@ -938,15 +937,15 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView v, String u) {
                 int wiEvt = winIndexOf(v);
                 if (wiEvt >= 0 && wiEvt != tabCur) {
-                    int wi = winIndexOf(v);
+                    int wi = wiEvt;
                     if (wi >= 0) {
-                        if (u != null && !u.startsWith("about:")) tabUrls.set(wi, u);
+                        if (u != null && !u.startsWith("about:") && wi < winStore.urls.size()) winStore.urls.set(wi, u);
                         String tt = v.getTitle();
-                        if (wi < tabTitles.size()) tabTitles.set(wi, tt == null ? "" : tt);
+                        if (wi < winStore.titles.size()) winStore.titles.set(wi, tt == null ? "" : tt);
                         setTabLoading(wi, false);
-                        if (cookieIsolation && wi < winCookieSeed.size() && winCookieSeed.get(wi).booleanValue()) {
+                        if (cookieIsolation && wi < winStore.cookieSeeds.size() && winStore.cookieSeeds.get(wi).booleanValue()) {
                             seedJarFromGlobal(wi, u);
-                            winCookieSeed.set(wi, Boolean.FALSE);
+                            winStore.cookieSeeds.set(wi, Boolean.FALSE);
                         }
                         applyNightTo(v);
                         injectWinFp(v, wi);
@@ -978,18 +977,17 @@ public class MainActivity extends Activity {
                 if (cookieIsolation) {
                     /* 当前窗的页面完成时，系统 CookieManager 基本就是它的登录态；抓进本窗容器 */
                     seedJarFromGlobal(tabCur, u);
-                    if (tabCur < winCookieSeed.size()) winCookieSeed.set(tabCur, Boolean.FALSE);
+                    if (tabCur < winStore.cookieSeeds.size()) winStore.cookieSeeds.set(tabCur, Boolean.FALSE);
                 }
                 applyNightTo(v);
                 injectBridge();
-                injectWinFp(vw, tabCur);
-                final int fpIdx = tabCur;
+                injectWinFp(vw);
                 final String fpUrl = u;
                 ui.postDelayed(new Runnable() { public void run() {
-                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw, fpIdx); } catch (Throwable ignored) { }
+                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw); } catch (Throwable ignored) { }
                 } }, 350);
                 ui.postDelayed(new Runnable() { public void run() {
-                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw, fpIdx); } catch (Throwable ignored) { }
+                    try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw); } catch (Throwable ignored) { }
                 } }, 1400);
                 if (recording) injectRecorder();
                 injectUserScripts(u);
@@ -1094,7 +1092,7 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceError err) {
                 int wiEvt = winIndexOf(v);
                 if (wiEvt >= 0 && wiEvt != tabCur) {
-                    int wi = winIndexOf(v);
+                    int wi = wiEvt;
                     RunCtx rc = ctxOf(wi);
                     if (rc != null && rc.running && req != null) {
                         boolean mf = true;
@@ -1251,7 +1249,7 @@ public class MainActivity extends Activity {
             c.startAfterLoad = false;
             ui.postDelayed(new Runnable() {
                 public void run() {
-                    RunCtx now = ctxOf(c.win);
+                    RunCtx now = ctxByWid(c.wid);
                     if (now == c && !c.ended && !c.running) beginCtx(c);
                 }
             }, 700);
@@ -1260,7 +1258,7 @@ public class MainActivity extends Activity {
         if (c.running && c.waitingPage) {
             ui.postDelayed(new Runnable() {
                 public void run() {
-                    RunCtx now = ctxOf(c.win);
+                    RunCtx now = ctxByWid(c.wid);
                     if (now == c && c.running && c.waitingPage) {
                         enterCtx(c);
                         try { loadContinue.run(); } finally { leaveCtx(c); }
@@ -1275,7 +1273,7 @@ public class MainActivity extends Activity {
         final long at = c.loadAt;
         ui.postDelayed(new Runnable() {
             public void run() {
-                RunCtx now = ctxOf(c.win);
+                RunCtx now = ctxByWid(c.wid);
                 if (now != c || !c.running || !c.waitingPage || c.loadAt != at) return;
                 if (System.currentTimeMillis() - c.loadAt < 15000) return;
                 enterCtx(c);
@@ -1507,9 +1505,7 @@ public class MainActivity extends Activity {
             { "荣耀 Magic 7", "Mozilla/5.0 (Linux; U; Android 15; zh-cn; PTP-AN00 Build/HONORPTP-AN00) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/122.0.6261.120 Mobile Safari/537.36 HonorBrowser/16.0.1.352" },
             { "三星 S24 · Internet 26", "Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36" },
             { "三星 Z Flip 6", "Mozilla/5.0 (Linux; Android 14; SM-F741B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36" },
-            { "Googlebot 桌面", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" },
             { "Googlebot 手机", "Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" },
-            { "bingbot", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)" },
             { "百度蜘蛛（移动）", "Mozilla/5.0 (Linux; Android 8.1.0; Baiduspider-mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/80.0 Safari/537.36 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)" },
             { "搜狗蜘蛛", "Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)" },
             { "YandexBot", "Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)" },
@@ -1660,19 +1656,14 @@ public class MainActivity extends Activity {
         return u;
     }
 
-    private String uaFallbackUrl;
-    private long uaFallbackAt;
-
     private void reloadAsUa() {
         String u = web.getUrl();
         if (u == null || u.length() == 0 || u.startsWith("about:")) return;
         int mode = getSharedPreferences("ab_ui", 0).getInt("ua", 0);
-        uaFallbackUrl = null;
         if (mode == 1) {
             u = desktopizeUrl(u);
         } else if (mode != 3) {
             String mu = mobileizeUrl(u);
-            if (!mu.equals(u)) { uaFallbackUrl = u; uaFallbackAt = System.currentTimeMillis(); }
             u = mu;
         }
         applyUa(web.getSettings());
@@ -4189,7 +4180,16 @@ public class MainActivity extends Activity {
     /* ---------------- 执行引擎（4.14.86 多窗口并发） ---------------- */
 
     private RunCtx ctxOf(int win) {
-        return runCtxs.get(Integer.valueOf(win));
+        winStore.ensure();
+        if (win < 0 || win >= winStore.size()) return null;
+        long wid = winStore.widAt(win);
+        if (wid <= 0L) return null;
+        return runCtxs.get(Long.valueOf(wid));
+    }
+
+    private RunCtx ctxByWid(long wid) {
+        if (wid <= 0L) return null;
+        return runCtxs.get(Long.valueOf(wid));
     }
 
     private RunCtx ctxOf(WebView v) {
@@ -4297,9 +4297,9 @@ public class MainActivity extends Activity {
         }
         RunCtx cur = ctxOf(tabCur);
         paused = cur != null && cur.paused;
-        if (tabCur >= 0 && tabCur < winWebs.size() && winWebs.get(tabCur) != null) {
-            web = winWebs.get(tabCur);
-            if (tabCur < tabUrls.size()) curUrl = tabUrls.get(tabCur);
+        if (tabCur >= 0 && tabCur < winStore.webs.size() && winStore.webs.get(tabCur) != null) {
+            web = winStore.webs.get(tabCur);
+            if (tabCur < winStore.urls.size()) curUrl = winStore.urls.get(tabCur);
         }
         try { applyRunUI(); } catch (Throwable ignored) { }
     }
@@ -4355,11 +4355,12 @@ public class MainActivity extends Activity {
         c.stepTok++;
         if (activeCtx == c) stepTok = c.stepTok;
         final int my = c.stepTok;
-        final int win = c.win;
+        final long wid = c.wid;
         final int d0 = (int) Math.max(0, d);
         ui.postDelayed(new Runnable() {
             public void run() {
-                RunCtx cur = ctxOf(win);
+                /* 用稳定 wid 找上下文：排序/关窗只改下标，不会把这一步派到别的窗口 */
+                RunCtx cur = ctxByWid(wid);
                 if (cur == null || !cur.running || cur.stepTok != my) return;
                 enterCtx(cur);
                 try { r.run(); } finally { leaveCtx(cur); }
@@ -4462,22 +4463,23 @@ public class MainActivity extends Activity {
 
     /** 为一个窗口建立 RunCtx；页面没到目标地址就先加载，onPageFinished 后自动起跑 */
     private boolean startWindowRun(int win, JSONArray src, JSONObject cfg, boolean batch, int order) {
-        if (win < 0 || win >= tabUrls.size()) return false;
+        if (win < 0 || win >= winStore.urls.size()) return false;
         RunCtx existed = ctxOf(win);
         if (existed != null && existed.running) return false;
         WebView wv = ensureWin(win);
         if (wv == null) return false;
         RunCtx c = new RunCtx();
         c.win = win;
+        c.wid = winStore.widAt(win);
         c.wv = wv;
         c.batch = batch;
         c.batchOrder = order;
         c.scriptSteps = src == null ? steps : src;
         c.scriptData = cfg == null ? data : cfg;
-        c.url = tabUrls.get(win);
-        if (win < tabTitles.size()) c.name = tabTitles.get(win);
+        c.url = winStore.urls.get(win);
+        if (win < winStore.titles.size()) c.name = winStore.titles.get(win);
         c.runSteps = null;
-        runCtxs.put(Integer.valueOf(win), c);
+        runCtxs.put(Long.valueOf(c.wid), c);
         String target = c.url;
         String now = null;
         try { now = wv.getUrl(); } catch (Throwable ignored) { }
@@ -4495,9 +4497,10 @@ public class MainActivity extends Activity {
             beginCtx(c);
         }
         if (c.startAfterLoad) {
+            final long wid = c.wid;
             ui.postDelayed(new Runnable() {
                 public void run() {
-                    RunCtx nowC = ctxOf(win);
+                    RunCtx nowC = ctxByWid(wid);
                     if (nowC == c && c.startAfterLoad && !c.running && !c.ended) {
                         logMsg("〔窗口" + (win + 1) + "〕页面 20 秒未回调完成，强制启动脚本");
                         beginCtx(c);
@@ -4853,12 +4856,12 @@ public class MainActivity extends Activity {
             stepPending = false;
             RunCtx closer = activeCtx;
             int closeWin = closer != null ? closer.win : tabCur;
-            if (tabUrls.size() > 1) {
+            if (winStore.urls.size() > 1) {
                 String cnm = closer != null ? closer.name : tabHost(curUrl);
                 /* 先把运行上下文正常收尾，再删窗口：反过来的话 activeCtx 还指向已销毁的 WebView */
                 if (closer != null) finishRun("已关闭脚本窗口");
                 removeWindowAt(closeWin);
-                logMsg("（关闭窗口）窗口" + (closeWin + 1) + " · " + cnm + "，剩 " + tabUrls.size() + " 个");
+                logMsg("（关闭窗口）窗口" + (closeWin + 1) + " · " + cnm + "，剩 " + winStore.urls.size() + " 个");
                 if (closer != null) return;
             } else {
                 logMsg("（关闭当前窗口）只剩一个窗口，跳过");
@@ -4887,20 +4890,17 @@ public class MainActivity extends Activity {
             if (!u.contains("://")) u = "https://" + u;
             int parentWin = activeCtx != null ? activeCtx.win : tabCur;
             String parentUrl = curUrl;
-            int nw = tabUrls.size();
-            tabUrls.add(u);
             String wn = s.optString("window_name", "").trim();
-            tabTitles.add(wn.length() > 0 ? wn : ("窗口" + (nw + 1)));
+            int nw = winStore.add(u, wn.length() > 0 ? wn : "新窗口", "", false, true,
+                    new WinCookieJar(), false);
             String ua = s.optString("window_ua", "").trim();
             java.util.HashSet<String> used = new java.util.HashSet<String>();
-            for (int i = 0; i < tabUas.size(); i++) {
-                String x = tabUas.get(i);
+            for (int i = 0; i < winStore.uas.size(); i++) {
+                String x = winStore.uas.get(i);
                 if (x != null && x.length() > 0) used.add(x.toLowerCase());
             }
             if (ua.length() == 0 || used.contains(ua.toLowerCase())) ua = nextUniqueUa();
-            tabUas.add(ua);
-            tabUaLock.add(Boolean.FALSE);
-            tabLoading.add(Boolean.TRUE);
+            winStore.uas.set(nw, ua);
             ensureWinSlots();
             WebView nv = ensureWin(nw);
             if (nv == null) {
@@ -4913,6 +4913,7 @@ public class MainActivity extends Activity {
             updateWinBadge();
             RunCtx child = new RunCtx();
             child.win = nw;
+            child.wid = winStore.widAt(nw);
             child.wv = nv;
             child.name = wn.length() > 0 ? wn : ("窗口" + (nw + 1));
             child.url = u;
@@ -4941,7 +4942,7 @@ public class MainActivity extends Activity {
             child.running = false;
             /* 先把 RunCtx 注册好再 loadUrl：否则首屏请求拿不到本窗代理，
                页面极快完成时 onPageFinished 也找不到上下文，绑定脚本永远不会自动开跑。 */
-            runCtxs.put(Integer.valueOf(nw), child);
+            runCtxs.put(Long.valueOf(child.wid), child);
             try { nv.loadUrl(u); } catch (Throwable ignored) { }
             if (parentUrl != null && parentUrl.length() > 0) recordTab(parentUrl);
             logMsg("（新建窗口）第 " + (nw + 1) + " 个窗口 → " + u
@@ -6258,7 +6259,7 @@ public class MainActivity extends Activity {
         if (p.equals("关闭当前窗口")) {
             RunCtx closer = activeCtx;
             int win = closer != null ? closer.win : tabCur;
-            if (tabUrls.size() > 1) {
+            if (winStore.urls.size() > 1) {
                 if (closer != null) finishRun("已关闭脚本窗口");
                 removeWindowAt(win);
                 if (closer != null) return;
@@ -6378,7 +6379,7 @@ public class MainActivity extends Activity {
             c.stepPending = false;
             c.waitingPage = false;
             c.paused = false;
-            if (runCtxs.get(Integer.valueOf(c.win)) == c) runCtxs.remove(Integer.valueOf(c.win));
+            if (runCtxs.get(Long.valueOf(c.wid)) == c) runCtxs.remove(Long.valueOf(c.wid));
         }
         clearHl();
         try { hideCaptchaBar(); } catch (Throwable ignored) { }
@@ -7377,8 +7378,6 @@ public class MainActivity extends Activity {
 
     private FrameLayout settingsLayer;
     private LinearLayout settingsBody;
-    private TextView tabSet, tabWin, indSet, indWin;
-    private int settingsTab = 0;
 
     private static final String[][] SET_TAB = {
             { "屏幕常亮", "执行脚本时保持亮屏，不会中途锁屏", "keep_on", "sw", "常用" },
@@ -7506,8 +7505,9 @@ public class MainActivity extends Activity {
                 card.setBackgroundDrawable(roundBox(0xB8162036, 0x33FFFFFF, 18));
                 card.setVisibility(View.GONE);
                 final LinearLayout cardRef = card;
+                final int groupCount = count;
                 TextView head = new TextView(this);
-                head.setText("▸  " + g + "（" + count + " 项）");
+                head.setText("▸  " + g + "（" + groupCount + " 项）");
                 head.setTextSize(12.5f);
                 head.setTextColor(0xFF9CC0FF);
                 head.setPadding(dp(14), dp(13), dp(14), dp(11));
@@ -7516,7 +7516,7 @@ public class MainActivity extends Activity {
                         TextView tv = (TextView) v;
                         boolean show = cardRef.getVisibility() != View.VISIBLE;
                         cardRef.setVisibility(show ? View.VISIBLE : View.GONE);
-                        tv.setText((show ? "▾  " : "▸  ") + g + (show ? "" : "（点开展开）"));
+                        tv.setText((show ? "▾  " : "▸  ") + g + "（" + groupCount + " 项）");
                     }
                 });
                 settingsBody.addView(head);
@@ -7673,8 +7673,8 @@ public class MainActivity extends Activity {
 
     private int applyPageCacheToAll() {
         int ok = 0;
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw != null && applyPageCacheTo(vw)) ok++;
         }
         if (web != null && winIndexOf(web) < 0 && applyPageCacheTo(web)) ok++;
@@ -7698,8 +7698,8 @@ public class MainActivity extends Activity {
             int z = getSharedPreferences("ab_ui", 0).getInt("text_zoom", 100);
             z = z >= 130 ? 80 : z + 15;
             e.putInt("text_zoom", z).apply();
-            for (int i = 0; i < winWebs.size(); i++) {
-                WebView vw = winWebs.get(i);
+            for (int i = 0; i < winStore.webs.size(); i++) {
+                WebView vw = winStore.webs.get(i);
                 if (vw != null) vw.getSettings().setTextZoom(z);
             }
             if (web != null) web.getSettings().setTextZoom(z);
@@ -7743,8 +7743,8 @@ public class MainActivity extends Activity {
         else if ("selftest".equals(key)) { showSelfTest(); }
         else if ("clear".equals(key)) {
             try {
-                for (int i = 0; i < winWebs.size(); i++) {
-                    WebView vw = winWebs.get(i);
+                for (int i = 0; i < winStore.webs.size(); i++) {
+                    WebView vw = winStore.webs.get(i);
                     if (vw != null) { vw.clearHistory(); vw.clearCache(true); }
                 }
                 if (web != null) { web.clearCache(true); web.clearHistory(); }
@@ -7788,8 +7788,8 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             } else if ("load_image".equals(key)) {
-                for (int i = 0; i < winWebs.size(); i++) {
-                    WebView vw = winWebs.get(i);
+                for (int i = 0; i < winStore.webs.size(); i++) {
+                    WebView vw = winStore.webs.get(i);
                     if (vw != null) vw.getSettings().setBlockNetworkImage(!on);
                 }
                 if (web != null) {
@@ -7827,8 +7827,8 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, on ? "已开启后台冻结：空闲窗口不再空转，切回自动恢复" : "已关闭后台冻结：所有窗口保持活跃", Toast.LENGTH_SHORT).show();
             } else if ("view_cache".equals(key)) {
                 viewCache = on;
-                for (int i = 0; i < winWebs.size(); i++) {
-                    try { winWebs.get(i).setDrawingCacheEnabled(on); } catch (Throwable ignored) { }
+                for (int i = 0; i < winStore.webs.size(); i++) {
+                    try { winStore.webs.get(i).setDrawingCacheEnabled(on); } catch (Throwable ignored) { }
                 }
                 Toast.makeText(this, on ? "已开启页面图像缓存" : "已关闭页面图像缓存", Toast.LENGTH_SHORT).show();
             } else if ("show_incomplete".equals(key)) {
@@ -7879,15 +7879,6 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
     }
 
-    private void section(LinearLayout list, String name) {
-        TextView t = new TextView(this);
-        t.setText(name);
-        t.setTextSize(12.5f);
-        t.setTextColor(0xFF8F979F);
-        t.setPadding(dp(2), dp(10), 0, dp(4));
-        list.addView(t);
-    }
-
     private boolean uiFlag(String key, boolean def) {
         return getSharedPreferences("ab_ui", 0).getBoolean(key, def);
     }
@@ -7901,15 +7892,15 @@ public class MainActivity extends Activity {
 
 
 
-    /** 把第 i 个窗口的加载状态写准（下标越界就忽略，列表短了自动补齐） */
+    /** 把第 i 个窗口的加载状态写准；窗口结构由 WindowStore 统一保证，不再单独补数组 */
     private void setTabLoading(int i, boolean loading) {
-        if (i < 0) return;
-        while (tabLoading.size() <= i) tabLoading.add(Boolean.FALSE);
-        if (i < tabLoading.size()) tabLoading.set(i, Boolean.valueOf(loading));
+        winStore.ensure();
+        if (i < 0 || i >= winStore.size()) return;
+        winStore.loading.set(i, Boolean.valueOf(loading));
     }
 
     private boolean isTabLoading(int i) {
-        return i >= 0 && i < tabLoading.size() && tabLoading.get(i).booleanValue();
+        return i >= 0 && i < winStore.loading.size() && winStore.loading.get(i).booleanValue();
     }
 
     /** 记一笔「这个窗口最近被用过」，最新的排最前 */
@@ -7920,71 +7911,33 @@ public class MainActivity extends Activity {
         while (tabRecent.size() > 20) tabRecent.remove(tabRecent.size() - 1);
     }
 
-    /** 按最近使用时间重排窗口顺序（最近用过的排前面），当前窗口下标跟着走 */
+    /** 按最近使用时间重排窗口；wid 跟着窗口走，RunCtx 与批量队列不靠下标 */
     private void sortTabsByRecent() {
-        int n = tabUrls.size();
-        if (n < 2) return;
+        int n = winStore.size();
+        if (n < 2 || batchMode) return;
         ensureWinSlots();
-        final String cur = (tabCur >= 0 && tabCur < n) ? tabUrls.get(tabCur) : null;
+        final String cur = (tabCur >= 0 && tabCur < n) ? winStore.urls.get(tabCur) : null;
         java.util.ArrayList<Integer> ord = new java.util.ArrayList<Integer>();
         for (int i = 0; i < n; i++) ord.add(Integer.valueOf(i));
         java.util.Collections.sort(ord, new java.util.Comparator<Integer>() {
             public int compare(Integer a, Integer b) {
-                int ia = tabRecent.indexOf(tabUrls.get(a.intValue()));
-                int ib = tabRecent.indexOf(tabUrls.get(b.intValue()));
+                int ia = tabRecent.indexOf(winStore.urls.get(a.intValue()));
+                int ib = tabRecent.indexOf(winStore.urls.get(b.intValue()));
                 if (ia < 0) ia = 999;
                 if (ib < 0) ib = 999;
                 if (ia != ib) return ia - ib;
                 return a.intValue() - b.intValue();
             }
         });
-        java.util.ArrayList<String> us = new java.util.ArrayList<String>();
-        java.util.ArrayList<String> ts = new java.util.ArrayList<String>();
-        java.util.ArrayList<Boolean> ls = new java.util.ArrayList<Boolean>();
-        java.util.ArrayList<String> as = new java.util.ArrayList<String>();
-        java.util.ArrayList<Boolean> lk = new java.util.ArrayList<Boolean>();
-        java.util.ArrayList<WinCookieJar> js = new java.util.ArrayList<WinCookieJar>();
-        java.util.ArrayList<Boolean> seeds = new java.util.ArrayList<Boolean>();
-        java.util.ArrayList<WebView> ws = new java.util.ArrayList<WebView>();
-        ensureUaSlots();
-        ensureJarSlots();
-        for (Integer o : ord) {
-            int i = o.intValue();
-            us.add(tabUrls.get(i));
-            ts.add(i < tabTitles.size() ? tabTitles.get(i) : "");
-            ls.add(Boolean.valueOf(i < tabLoading.size() ? tabLoading.get(i).booleanValue() : false));
-            as.add(i < tabUas.size() ? tabUas.get(i) : "");
-            lk.add(Boolean.valueOf(uaLocked(i)));
-            js.add(jarOf(i));
-            seeds.add(Boolean.valueOf(i < winCookieSeed.size() && winCookieSeed.get(i).booleanValue()));
-            ws.add(i < winWebs.size() ? winWebs.get(i) : null);
-        }
-        tabUrls.clear(); tabUrls.addAll(us);
-        tabTitles.clear(); tabTitles.addAll(ts);
-        tabLoading.clear(); tabLoading.addAll(ls);
-        tabUas.clear(); tabUas.addAll(as);
-        tabUaLock.clear(); tabUaLock.addAll(lk);
-        synchronized (winJars) {
-            winJars.clear(); winJars.addAll(js);
-            winCookieSeed.clear(); winCookieSeed.addAll(seeds);
-        }
-        winWebs.clear(); winWebs.addAll(ws);
-        /* 如果排序时还有后台执行上下文，c.win 和批量队列下标也必须跟着换，否则回调会指错窗口 */
-        int[] newOfOld = new int[n];
-        for (int k = 0; k < ord.size(); k++) newOfOld[ord.get(k).intValue()] = k;
-        for (RunCtx c : new java.util.ArrayList<RunCtx>(runCtxs.values())) {
-            if (c == null) continue;
-            runCtxs.remove(Integer.valueOf(c.win));
-            if (c.win >= 0 && c.win < n) c.win = newOfOld[c.win];
-            runCtxs.put(Integer.valueOf(c.win), c);
-        }
-        for (int i = 0; i < batchQueue.size(); i++) {
-            int old = batchQueue.get(i).intValue();
-            if (old >= 0 && old < n) batchQueue.set(i, Integer.valueOf(newOfOld[old]));
-        }
+        winStore.sortByOrder(ord);
         saveWinCookieJars();
         tabCur = 0;
-        if (cur != null) { for (int k = 0; k < tabUrls.size(); k++) if (cur.equals(tabUrls.get(k))) { tabCur = k; break; } }
+        if (cur != null) {
+            for (int k = 0; k < winStore.size(); k++) {
+                if (cur.equals(winStore.urls.get(k))) { tabCur = k; break; }
+            }
+        }
+        refreshCtxIndexes();
         updateWinBadge();
     }
 
@@ -8006,7 +7959,7 @@ public class MainActivity extends Activity {
         row.addView(no, new LinearLayout.LayoutParams(dp(24), dp(24)));
 
         TextView tv = new TextView(this);
-        String ti = i < tabTitles.size() ? tabTitles.get(i) : "";
+        String ti = i < winStore.titles.size() ? winStore.titles.get(i) : "";
         String fb = tabHost(u);
         tv.setText(ti.length() > 0 ? ti : fb);
         tv.setTextSize(12f);
@@ -8045,7 +7998,7 @@ public class MainActivity extends Activity {
         row.addView(x, new LinearLayout.LayoutParams(dp(28), dp(28)));
         x.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (tabUrls.size() <= 1) { Toast.makeText(MainActivity.this, "至少要留一个窗口", Toast.LENGTH_SHORT).show(); return; }
+                if (winStore.urls.size() <= 1) { Toast.makeText(MainActivity.this, "至少要留一个窗口", Toast.LENGTH_SHORT).show(); return; }
                 boolean closedCur = idx == tabCur;
                 /* 4.14.96：手动 ✕ 和脚本关窗统一走 removeWindowAt：
                    关掉正在跑的那个窗口会先停它的 RunCtx，再销毁 WebView；
@@ -8121,7 +8074,7 @@ public class MainActivity extends Activity {
         box.addView(uaHead);
 
         final EditText uaEt = new EditText(this);
-        uaEt.setText(hasOwnUa(idx) ? tabUas.get(idx) : "");
+        uaEt.setText(hasOwnUa(idx) ? winStore.uas.get(idx) : "");
         uaEt.setHint("留空跟随全局：" + cut(winUa(idx), 64));
         uaEt.setTextSize(10.5f);
         uaEt.setTextColor(0xFFF0F0F0);
@@ -8146,8 +8099,8 @@ public class MainActivity extends Activity {
         lock.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 ensureUaSlots();
-                boolean now = idx >= 0 && idx < tabUaLock.size() && tabUaLock.get(idx).booleanValue();
-                if (idx >= 0 && idx < tabUaLock.size()) tabUaLock.set(idx, Boolean.valueOf(!now));
+                boolean now = idx >= 0 && idx < winStore.uaLocks.size() && winStore.uaLocks.get(idx).booleanValue();
+                if (idx >= 0 && idx < winStore.uaLocks.size()) winStore.uaLocks.set(idx, Boolean.valueOf(!now));
                 lock.setText(!now ? "已锁定" : "锁定标识");
                 lock.setTextColor(!now ? 0xFF9FD8A4 : 0xFF9CC0FF);
                 Toast.makeText(MainActivity.this, !now ? "第 " + (idx + 1) + " 窗标识已锁定，不再自动换"
@@ -8174,7 +8127,7 @@ public class MainActivity extends Activity {
         final Dialog d = popBelow(box, anchor, dp(266));
         clear.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (idx < tabTitles.size()) tabTitles.set(idx, "");
+                if (idx < winStore.titles.size()) winStore.titles.set(idx, "");
                 saveData();
                 touchTab(u, "");
                 d.dismiss();
@@ -8186,26 +8139,26 @@ public class MainActivity extends Activity {
         save.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 String n = et.getText() == null ? "" : et.getText().toString().trim();
-                if (idx < tabTitles.size()) tabTitles.set(idx, n);
+                if (idx < winStore.titles.size()) winStore.titles.set(idx, n);
                 String nu = uaEt.getText() == null ? "" : uaEt.getText().toString().trim();
                 ensureUaSlots();
                 boolean uaChanged = false;
-                if (idx >= 0 && idx < tabUas.size()) {
-                    String oldU = tabUas.get(idx);
+                if (idx >= 0 && idx < winStore.uas.size()) {
+                    String oldU = winStore.uas.get(idx);
                     uaChanged = !nu.equals(oldU);
-                    tabUas.set(idx, nu);
+                    winStore.uas.set(idx, nu);
                 }
                 saveData();
                 if (uaChanged) {
-                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                    WebView vw = idx < winStore.webs.size() ? winStore.webs.get(idx) : null;
                     if (vw != null) {
                         applyWinUa(idx, vw);
                         if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
                     }
                     String dup = "";
                     if (nu.length() > 0) {
-                        for (int j = 0; j < tabUas.size(); j++) {
-                            if (j != idx && nu.equalsIgnoreCase(tabUas.get(j))) { dup = "（注意：与第 " + (j + 1) + " 窗相同）"; break; }
+                        for (int j = 0; j < winStore.uas.size(); j++) {
+                            if (j != idx && nu.equalsIgnoreCase(winStore.uas.get(j))) { dup = "（注意：与第 " + (j + 1) + " 窗相同）"; break; }
                         }
                     }
                     Toast.makeText(MainActivity.this, (nu.length() > 0 ? "本窗标识已生效，正在重新加载" : "已恢复跟随全局标识，正在重新加载") + dup, Toast.LENGTH_SHORT).show();
@@ -8239,18 +8192,24 @@ public class MainActivity extends Activity {
     }
 
     private void recordTab(String u) {
-        if (tabUrls.isEmpty()) { tabUrls.add(u); tabTitles.add(""); tabUas.add(""); tabUaLock.add(Boolean.FALSE); tabCur = 0; }
-        int i = Math.max(0, Math.min(tabUrls.size() - 1, tabCur));
-        tabUrls.set(i, u);
-        String t = web.getTitle();
-        tabTitles.set(i, t == null ? "" : t);
+        ensureWinSlots();
+        if (winStore.urls.isEmpty()) {
+            winStore.add(u, "新窗口", "", false, false, new WinCookieJar(), false);
+            winStore.webs.set(0, web);
+            ensureWinSlots();
+            tabCur = 0;
+        }
+        int i = Math.max(0, Math.min(winStore.urls.size() - 1, tabCur));
+        winStore.urls.set(i, u);
+        String t = web == null ? "" : web.getTitle();
+        if (i < winStore.titles.size()) winStore.titles.set(i, t == null ? "" : t);
         updateWinBadge();
     }
 
     private void updateWinBadge() {
         TextView w = (TextView) findViewById(R.id.win_badge);
         if (w == null) return;
-        int n = Math.max(1, tabUrls.size());
+        int n = Math.max(1, winStore.urls.size());
         w.setText(String.valueOf(n));
         w.setTextColor(n > 1 ? 0xFF6FA8F5 : 0xFFE8E8E8);
         /* 窗口数不设上限：三位数以上把角标放宽，避免数字被裁 */
@@ -8325,7 +8284,7 @@ public class MainActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        for (int i = 0; i < Math.max(1, tabUrls.size()); i++) {
+        for (int i = 0; i < Math.max(1, winStore.urls.size()); i++) {
             final int idx = i;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -8344,8 +8303,8 @@ public class MainActivity extends Activity {
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
             TextView name = new TextView(this);
-            String ti = i < tabTitles.size() ? tabTitles.get(i) : "";
-            String host = i < tabUrls.size() ? tabHost(tabUrls.get(i)) : "新窗口";
+            String ti = i < winStore.titles.size() ? winStore.titles.get(i) : "";
+            String host = i < winStore.urls.size() ? tabHost(winStore.urls.get(i)) : "新窗口";
             name.setText((ti.length() > 0 ? ti : host) + " · " + uaShortLabel(i));
             name.setTextSize(12f);
             name.setTextColor(0xFFEDF1F7);
@@ -8414,7 +8373,7 @@ public class MainActivity extends Activity {
                         .setMessage("所有窗口的登录态都会被清掉，需要重新登录。")
                         .setPositiveButton("全部清空", new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface d, int w) {
-                                for (int i = 0; i < tabUrls.size(); i++) clearWindowCookies(i);
+                                for (int i = 0; i < winStore.urls.size(); i++) clearWindowCookies(i);
                                 saveWinCookieJars();
                                 dlg.dismiss();
                                 Toast.makeText(MainActivity.this, "全部窗口 Cookie 已清空", Toast.LENGTH_SHORT).show();
@@ -8630,19 +8589,17 @@ public class MainActivity extends Activity {
     /* ================= 4.14.88 每窗 Cookie 容器 ================= */
 
     private void ensureJarSlots() {
-        synchronized (winJars) {
-            while (winJars.size() < tabUrls.size()) winJars.add(new WinCookieJar());
-            while (winCookieSeed.size() < tabUrls.size()) winCookieSeed.add(Boolean.FALSE);
-            // 不在这里裁短：启动时 tabUrls 还没恢复，裁短会把刚读出来的容器丢掉
+        synchronized (winStore.jars) {
+            winStore.ensure();
         }
     }
 
     private WinCookieJar jarOf(int idx) {
         ensureJarSlots();
-        synchronized (winJars) {
-            if (idx < 0 || idx >= winJars.size()) return new WinCookieJar();
-            WinCookieJar j = winJars.get(idx);
-            if (j == null) { j = new WinCookieJar(); winJars.set(idx, j); }
+        synchronized (winStore.jars) {
+            if (idx < 0 || idx >= winStore.jars.size()) return new WinCookieJar();
+            WinCookieJar j = winStore.jars.get(idx);
+            if (j == null) { j = new WinCookieJar(); winStore.jars.set(idx, j); }
             return j;
         }
     }
@@ -8662,11 +8619,12 @@ public class MainActivity extends Activity {
             JSONObject o = new JSONObject(raw);
             JSONArray a = o.optJSONArray("wins");
             if (a == null) return;
-            winJars.clear();
+            java.util.ArrayList<WinCookieJar> loaded = new java.util.ArrayList<WinCookieJar>();
             for (int i = 0; i < a.length(); i++) {
                 JSONObject one = a.optJSONObject(i);
-                winJars.add(WinCookieJar.fromJson(one));
+                loaded.add(WinCookieJar.fromJson(one));
             }
+            winStore.replaceJars(loaded);
         } catch (Throwable ignored) { }
     }
 
@@ -8674,8 +8632,8 @@ public class MainActivity extends Activity {
         try {
             JSONObject o = new JSONObject();
             JSONArray a = new JSONArray();
-            synchronized (winJars) {
-                for (int i = 0; i < winJars.size(); i++) a.put(jarOf(i).toJson());
+            synchronized (winStore.jars) {
+                for (int i = 0; i < winStore.jars.size(); i++) a.put(jarOf(i).toJson());
                 o.put("wins", a);
                 getSharedPreferences("ab_ui", 0).edit().putString("win_cookie_jars", o.toString()).apply();
             }
@@ -8703,10 +8661,10 @@ public class MainActivity extends Activity {
         ui.postDelayed(new Runnable() {
             public void run() {
                 try {
-                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                    WebView vw = idx < winStore.webs.size() ? winStore.webs.get(idx) : null;
                     String now = vw == null ? url : vw.getUrl();
                     seedJarFromGlobal(idx, now != null && now.length() > 0 ? now : url);
-                    if (idx < winCookieSeed.size()) winCookieSeed.set(idx, Boolean.FALSE);
+                    if (idx < winStore.cookieSeeds.size()) winStore.cookieSeeds.set(idx, Boolean.FALSE);
                 } catch (Throwable ignored) { }
             }
         }, 1500);
@@ -8744,7 +8702,7 @@ public class MainActivity extends Activity {
     /** 清空某个窗口的 Cookie 容器，同时把系统里同站点的 Cookie 也删掉（只影响这窗） */
     private void clearWindowCookies(int idx) {
         try {
-            if (idx < 0 || idx >= tabUrls.size()) return;
+            if (idx < 0 || idx >= winStore.urls.size()) return;
             WinCookieJar j = jarOf(idx);
             java.util.ArrayList<String> hs = j.hostKeys();
             j.clear();
@@ -8764,7 +8722,7 @@ public class MainActivity extends Activity {
             }
             cm.flush();
             if (idx == tabCur) {
-                WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                WebView vw = idx < winStore.webs.size() ? winStore.webs.get(idx) : null;
                 if (vw == null) vw = web;
                 if (vw != null) { try { vw.reload(); } catch (Throwable ignored) { } }
             }
@@ -8846,23 +8804,18 @@ public class MainActivity extends Activity {
     }
 
     private void ensureWinSlots() {
-        while (winWebs.size() < tabUrls.size()) winWebs.add(null);
-        while (winWebs.size() > tabUrls.size()) winWebs.remove(winWebs.size() - 1);
-        ensureUaSlots();
+        winStore.ensure();
         ensureJarSlots();
     }
 
     /** 每个窗口的 UA 列表跟着窗口数量对齐；空串表示跟随全局 */
     private void ensureUaSlots() {
-        while (tabUas.size() < tabUrls.size()) tabUas.add("");
-        while (tabUas.size() > tabUrls.size()) tabUas.remove(tabUas.size() - 1);
-        while (tabUaLock.size() < tabUrls.size()) tabUaLock.add(Boolean.FALSE);
-        while (tabUaLock.size() > tabUrls.size()) tabUaLock.remove(tabUaLock.size() - 1);
+        winStore.ensure();
     }
 
     private boolean uaLocked(int idx) {
         ensureUaSlots();
-        return idx >= 0 && idx < tabUaLock.size() && tabUaLock.get(idx).booleanValue();
+        return idx >= 0 && idx < winStore.uaLocks.size() && winStore.uaLocks.get(idx).booleanValue();
     }
 
     private int uaPolicy() {
@@ -8894,7 +8847,7 @@ public class MainActivity extends Activity {
     private String uaShortLabel(int idx) {
         ensureUaSlots();
         if (!hasOwnUa(idx)) return "全局";
-        String ua = tabUas.get(idx);
+        String ua = winStore.uas.get(idx);
         for (int i = 0; i < UA_PRESETS.length; i++) {
             if (ua.equalsIgnoreCase(UA_PRESETS[i][1])) {
                 String n = UA_PRESETS[i][0].replace("（安卓）", "").replace("浏览器", "").replace("·", " ").trim();
@@ -8936,14 +8889,14 @@ public class MainActivity extends Activity {
     /** 第 idx 个窗口实际使用的 UA：本窗有值就用本窗，否则跟随全局 */
     private String winUa(int idx) {
         ensureUaSlots();
-        String u = idx >= 0 && idx < tabUas.size() ? tabUas.get(idx) : "";
+        String u = idx >= 0 && idx < winStore.uas.size() ? winStore.uas.get(idx) : "";
         if (u == null || u.length() == 0) return resolvedUa(null);
         return u;
     }
 
     private boolean hasOwnUa(int idx) {
         ensureUaSlots();
-        return idx >= 0 && idx < tabUas.size() && tabUas.get(idx).length() > 0;
+        return idx >= 0 && idx < winStore.uas.size() && winStore.uas.get(idx).length() > 0;
     }
 
     /** 把本窗 UA 真正写进 WebSettings；空串则恢复全局 */
@@ -9043,6 +8996,12 @@ public class MainActivity extends Activity {
         try { vw.evaluateJavascript(fpJs(fpOf(idx)), null); } catch (Throwable ignored) { }
     }
 
+    /** 按 WebView 反查当前窗口再注入：排序/关窗后不会把身份包打到别的窗口 */
+    private void injectWinFp(WebView vw) {
+        int idx = winIndexOf(vw);
+        if (idx >= 0) injectWinFp(vw, idx);
+    }
+
     private String fpJs(JSONObject p) {
         return "(function(p){try{"
                 + "var n=window.navigator;"
@@ -9062,7 +9021,7 @@ public class MainActivity extends Activity {
 
     private int fpReadyCount() {
         ensureUaSlots();
-        return tabUrls.size();
+        return winStore.urls.size();
     }
 
     /** 身份包重复数：设备参数签名相同的窗口数（UA 不重复时正常为 0） */
@@ -9070,7 +9029,7 @@ public class MainActivity extends Activity {
         ensureUaSlots();
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
         int dup = 0;
-        for (int i = 0; i < tabUrls.size(); i++) {
+        for (int i = 0; i < winStore.urls.size(); i++) {
             String sig = fpSig(i);
             if (!seen.add(sig)) dup++;
         }
@@ -9080,8 +9039,8 @@ public class MainActivity extends Activity {
     /** 把全部活着的窗口重新注入身份包；当前窗重载一次，确保网站从头看到新身份 */
     private void refreshAllFp() {
         ensureWinSlots();
-        for (int i = 0; i < tabUrls.size(); i++) {
-            WebView vw = i < winWebs.size() ? winWebs.get(i) : null;
+        for (int i = 0; i < winStore.urls.size(); i++) {
+            WebView vw = i < winStore.webs.size() ? winStore.webs.get(i) : null;
             if (vw != null) {
                 applyWinUa(i, vw);
                 injectWinFp(vw, i);
@@ -9090,8 +9049,8 @@ public class MainActivity extends Activity {
         if (web != null) {
             try { web.reload(); } catch (Throwable ignored) { }
         }
-        Toast.makeText(this, "已重刷 " + tabUrls.size() + " 个窗口的完整身份包，当前窗正在重载", Toast.LENGTH_SHORT).show();
-        logMsg("（身份包）重刷全部：" + tabUrls.size() + " 个窗口");
+        Toast.makeText(this, "已重刷 " + winStore.urls.size() + " 个窗口的完整身份包，当前窗正在重载", Toast.LENGTH_SHORT).show();
+        logMsg("（身份包）重刷全部：" + winStore.urls.size() + " 个窗口");
     }
 
     /** 只有“手机/平板/国内浏览器/常用 App”才拿来给窗口自动分配，桌面和爬虫不参与 */
@@ -9140,6 +9099,18 @@ public class MainActivity extends Activity {
             String ua = UA_PRESETS[i][1];
             if (ua == null || ua.length() == 0) continue;
             if (!isWindowUaPreset(UA_PRESETS[i][0])) continue;
+            if (!seen.add(ua.toLowerCase())) dup++;
+        }
+        return dup;
+    }
+
+    /** 全表（含桌面/爬虫/App）也不允许有两条完全相同的 UA 别名 */
+    static int allUaDuplicateCount() {
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        int dup = 0;
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            String ua = UA_PRESETS[i][1];
+            if (ua == null || ua.length() == 0) continue;
             if (!seen.add(ua.toLowerCase())) dup++;
         }
         return dup;
@@ -9255,8 +9226,8 @@ public class MainActivity extends Activity {
     private String nextUniqueUa() {
         ensureUaSlots();
         java.util.HashSet<String> used = new java.util.HashSet<String>();
-        for (int i = 0; i < tabUas.size(); i++) {
-            String u = tabUas.get(i);
+        for (int i = 0; i < winStore.uas.size(); i++) {
+            String u = winStore.uas.get(i);
             if (u != null && u.length() > 0) used.add(u.toLowerCase());
         }
         int pol = uaPolicy();
@@ -9284,17 +9255,17 @@ public class MainActivity extends Activity {
 
     private WebView ensureWin(int idx) {
         ensureWinSlots();
-        if (idx < 0 || idx >= tabUrls.size()) return web;
-        WebView vw = winWebs.get(idx);
+        if (idx < 0 || idx >= winStore.urls.size()) return web;
+        WebView vw = winStore.webs.get(idx);
         if (vw == null) {
             vw = new WebView(this);
-            setupWeb(vw, idx);
+            setupWeb(vw);
             applyWinUa(idx, vw);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
             vw.setLayoutParams(lp);
             vw.setVisibility(View.GONE);
             if (webHost != null) webHost.addView(vw, 0, lp);
-            winWebs.set(idx, vw);
+            winStore.webs.set(idx, vw);
         }
         return vw;
     }
@@ -9302,7 +9273,7 @@ public class MainActivity extends Activity {
     /** 找到某个 WebView 对应的窗口下标，后台页回调只改自己那条记录 */
     private int winIndexOf(WebView v) {
         if (v == null) return -1;
-        for (int i = 0; i < winWebs.size(); i++) if (winWebs.get(i) == v) return i;
+        for (int i = 0; i < winStore.webs.size(); i++) if (winStore.webs.get(i) == v) return i;
         return -1;
     }
 
@@ -9316,28 +9287,13 @@ public class MainActivity extends Activity {
         try { vw.destroy(); } catch (Throwable ignored) { }
     }
 
-    /** 关掉某个窗口的 WebView；列表下标由调用方在删 tabUrls 时同步 */
-    private void releaseWin(int idx) {
-        if (idx < 0 || idx >= winWebs.size()) return;
-        WebView vw = winWebs.remove(idx);
-        if (vw != null) {
-            if (vw == web) {
-                web = null;
-                if (!winWebs.isEmpty()) {
-                    web = winWebs.get(Math.min(idx, winWebs.size() - 1));
-                }
-            }
-            destroyWin(vw);
-        }
-    }
-
     /** 全部窗口换一批：先把旧 WebView 真正销毁，再重建槽位，不能只截断列表 */
     private void destroyAllWinViews() {
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw != null) destroyWin(vw);
         }
-        winWebs.clear();
+        winStore.clearWebViews();
         web = null;
     }
 
@@ -9374,51 +9330,33 @@ public class MainActivity extends Activity {
         if (n > 0) logMsg("（窗口）" + why + "：已停止 " + n + " 个执行中的窗口");
     }
 
-    /** 关闭其他窗口：保留当前 WebView，其它真正 destroy，并同步所有 tab 数组 */
+    /** 关闭其他窗口：保留当前窗口的全部字段与 wid，其余真正 destroy */
     private void closeOtherWindowsKeepCurrent() {
-        if (tabUrls.size() <= 1) return;
-        ensureWinSlots();
-        int cur = Math.max(0, Math.min(tabCur, tabUrls.size() - 1));
-        WebView keepWeb = web;
-        if (keepWeb == null && cur < winWebs.size()) keepWeb = winWebs.get(cur);
-        String keepUrl = tabUrls.get(cur);
-        String keepTitle = cur < tabTitles.size() ? tabTitles.get(cur) : "窗口1";
-        String keepUa = cur < tabUas.size() ? tabUas.get(cur) : "";
-        boolean keepLock = cur < tabUaLock.size() && tabUaLock.get(cur).booleanValue();
-        boolean keepLoading = cur < tabLoading.size() && tabLoading.get(cur).booleanValue();
-        WinCookieJar keepJar = jarOf(cur);
-        boolean keepSeed = cur < winCookieSeed.size() && winCookieSeed.get(cur).booleanValue();
-
+        winStore.ensure();
+        if (winStore.size() <= 1) return;
+        int cur = Math.max(0, Math.min(tabCur, winStore.size() - 1));
+        WebView keepWeb = cur < winStore.webs.size() ? winStore.webs.get(cur) : null;
+        if (keepWeb == null) keepWeb = web;
         stopRunsForWindowReset("关闭其他窗口");
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw != null && vw != keepWeb) destroyWin(vw);
         }
-        winWebs.clear();
-        if (keepWeb != null) winWebs.add(keepWeb);
-
-        tabUrls.clear(); tabTitles.clear(); tabUas.clear(); tabUaLock.clear();
-        tabLoading.clear(); winJars.clear(); winCookieSeed.clear();
-        tabUrls.add(keepUrl);
-        tabTitles.add(keepTitle.length() > 0 ? keepTitle : "窗口1");
-        tabUas.add(keepUa == null ? "" : keepUa);
-        tabUaLock.add(Boolean.valueOf(keepLock));
-        tabLoading.add(Boolean.valueOf(keepLoading));
-        winJars.add(keepJar == null ? new WinCookieJar() : keepJar);
-        winCookieSeed.add(Boolean.valueOf(keepSeed));
+        winStore.keepOnly(cur);
+        if (winStore.size() > 0 && keepWeb != null) winStore.webs.set(0, keepWeb);
         saveWinCookieJars();
         tabCur = 0;
         web = keepWeb;
+        refreshCtxIndexes();
         updateWinBadge();
-        activateTab(0, keepUrl);
+        activateTab(0, winStore.urls.get(0));
     }
 
-    /** 关掉某个窗口并同步所有下标：运行上下文、批量队列、当前窗口都要跟着挪 */
+    /** 关掉某个窗口：结构只走 WindowStore，运行上下文按稳定 wid 清理，不再手工搬下标 */
     private void removeWindowAt(int idx) {
-        if (idx < 0 || idx >= tabUrls.size() || tabUrls.size() <= 1) return;
+        winStore.ensure();
+        if (idx < 0 || idx >= winStore.size() || winStore.size() <= 1) return;
         boolean closedCur = idx == tabCur;
-        /* 批量任务跨窗口排队时，单关一个窗会打乱队列下标，先把整批收拢再关；
-           单窗执行只停被关掉那个窗口，不再误伤当前窗口。 */
         if (batchMode) {
             stopRunsForWindowReset("单关窗口前收拢批量");
         } else {
@@ -9428,48 +9366,56 @@ public class MainActivity extends Activity {
                     enterCtx(closing);
                     try { endRunState(); } finally { leaveCtx(closing); }
                 } else {
-                    /* 不是当前前台上下文：不切全局字段，只打断这个窗的调度令牌，
-                       它所有异步回调都会因 self.running=false 自行退出。 */
                     closing.running = false;
                     closing.ended = true;
                     closing.paused = false;
                     closing.stepPending = false;
                     closing.waitingPage = false;
                     closing.stepTok++;
-                    runCtxs.remove(Integer.valueOf(idx));
+                    runCtxs.remove(Long.valueOf(closing.wid));
                 }
             }
         }
-        releaseWin(idx);
-        tabUrls.remove(idx);
-        if (idx < tabTitles.size()) tabTitles.remove(idx);
-        if (idx < tabUas.size()) tabUas.remove(idx);
-        if (idx < tabUaLock.size()) tabUaLock.remove(idx);
-        if (idx < tabLoading.size()) tabLoading.remove(idx);
-        if (idx < winJars.size()) winJars.remove(idx);
-        if (idx < winCookieSeed.size()) winCookieSeed.remove(idx);
-        saveWinCookieJars();
-        java.util.LinkedHashMap<Integer, RunCtx> fresh = new java.util.LinkedHashMap<Integer, RunCtx>();
-        for (RunCtx c : new java.util.ArrayList<RunCtx>(runCtxs.values())) {
-            if (c == null) continue;
-            if (c.win == idx) c.running = false;
-            if (c.win == idx) continue;
-            if (c.win > idx) c.win--;
-            fresh.put(Integer.valueOf(c.win), c);
+        WebView closingWeb = idx < winStore.webs.size() ? winStore.webs.get(idx) : null;
+        if (closingWeb != null) {
+            if (closingWeb == web) web = null;
+            destroyWin(closingWeb);
         }
-        runCtxs.clear();
-        runCtxs.putAll(fresh);
-        if (activeCtx != null && activeCtx.win > idx) activeCtx.win--;
+        long removedWid = winStore.removeAt(idx);
+        if (removedWid > 0L) runCtxs.remove(Long.valueOf(removedWid));
+        saveWinCookieJars();
         if (tabCur > idx) tabCur--;
-        else if (tabCur == idx) tabCur = Math.min(idx, tabUrls.size() - 1);
-        if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
+        else if (tabCur == idx) tabCur = Math.min(idx, winStore.size() - 1);
+        if (tabCur >= winStore.size()) tabCur = winStore.size() - 1;
+        refreshCtxIndexes();
         updateWinBadge();
         syncWakeLock();
-        if (activeCtx == null && tabCur >= 0 && tabCur < tabUrls.size() && (closedCur || web == null)) {
-            /* 关闭当前窗才换页；关后台窗不重载当前页，只把下标挪正 */
-            activateTab(tabCur, tabUrls.get(tabCur));
+        if (activeCtx == null && tabCur >= 0 && tabCur < winStore.size() && (closedCur || web == null)) {
+            activateTab(tabCur, winStore.urls.get(tabCur));
         }
         freezeIdleWindows();
+    }
+
+    /** 结构变化后，把所有 RunCtx 的显示下标按 wid 重新对位；找不到窗口的上下文判定结束 */
+    private void refreshCtxIndexes() {
+        java.util.ArrayList<Long> dead = new java.util.ArrayList<Long>();
+        for (RunCtx c : new java.util.ArrayList<RunCtx>(runCtxs.values())) {
+            if (c == null) continue;
+            int ni = winStore.indexOfWid(c.wid);
+            if (ni < 0) {
+                c.running = false;
+                c.ended = true;
+                dead.add(Long.valueOf(c.wid));
+            } else {
+                c.win = ni;
+            }
+        }
+        for (Long wid : dead) runCtxs.remove(wid);
+        if (activeCtx != null) {
+            int ni = winStore.indexOfWid(activeCtx.wid);
+            if (ni < 0) activeCtx = null;
+            else activeCtx.win = ni;
+        }
     }
 
     /** 不再按“最近 3 个”销毁：后台窗口保留页面和 JS，只把画面藏起来 */
@@ -9488,18 +9434,18 @@ public class MainActivity extends Activity {
     /** 空闲窗口冻结：画面隐藏 + WebView.onPause，停掉后台定时器与合成，降 CPU/温度 */
     private void freezeIdleWindows() {
         if (!freezeBg) return;
-        for (int i = 0; i < winWebs.size(); i++) {
+        for (int i = 0; i < winStore.webs.size(); i++) {
             if (i == tabCur) continue;
             if (isActiveRunWin(i)) continue;
-            WebView vw = winWebs.get(i);
+            WebView vw = winStore.webs.get(i);
             if (vw != null) { try { vw.onPause(); } catch (Throwable ignored) { } }
         }
     }
 
     /** 关闭冻结时恢复所有窗口 */
     private void resumeAllWindows() {
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw != null) { try { vw.onResume(); } catch (Throwable ignored) { } }
         }
     }
@@ -9510,7 +9456,7 @@ public class MainActivity extends Activity {
      * 既保留页面又不让几十个后台页一起空转。
      */
     private void activateTab(final int idx, final String url) {
-        if (idx < 0 || idx >= tabUrls.size()) return;
+        if (idx < 0 || idx >= winStore.urls.size()) return;
         WebView nv = ensureWin(idx);
         if (nv == null) return;
         WebView old = web;
@@ -9527,10 +9473,10 @@ public class MainActivity extends Activity {
         try { nv.onResume(); } catch (Throwable ignored) { }
         updateWinBadge();
         refreshNav();
-        curUrl = tabUrls.get(idx);
-        curTitle = idx < tabTitles.size() ? tabTitles.get(idx) : "";
+        curUrl = winStore.urls.get(idx);
+        curTitle = idx < winStore.titles.size() ? winStore.titles.get(idx) : "";
         apiSetUrl(curUrl);
-        String target = (url == null || url.length() == 0) ? tabUrls.get(idx) : url;
+        String target = (url == null || url.length() == 0) ? winStore.urls.get(idx) : url;
         applyWinUa(idx, nv);
         boolean cookieReload = cookieIsolation && !jarOf(idx).isEmpty() && old != null && old != nv;
         activateJar(idx, target);
@@ -9547,21 +9493,28 @@ public class MainActivity extends Activity {
         freezeIdleWindows();
     }
 
-    /** 全部窗口收拢成一个：保留当前页，其它真正销毁 */
+    /** 全部窗口收拢成一个：保留当前页，其它真正销毁；结构交给 WindowStore */
     private void resetWindows(String url) {
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw != null && vw != web) destroyWin(vw);
         }
-        winWebs.clear();
-        if (web != null) winWebs.add(web);
+        winStore.ensure();
+        if (winStore.size() == 0) {
+            winStore.add(url == null || url.length() == 0 ? HOME : url,
+                    "新窗口", "", false, false, new WinCookieJar(), false);
+        }
+        winStore.webs.set(0, web);
+        winStore.keepOnly(0);
         tabCur = 0;
+        refreshCtxIndexes();
         try { if (web != null) web.loadUrl(url); } catch (Throwable ignored) { }
         updateWinBadge();
     }
 
     private boolean tryAddWindow(String url, String title) {
-        if (tabUrls.isEmpty()) recordTab(curUrl);
+        ensureWinSlots();
+        if (winStore.urls.isEmpty()) recordTab(curUrl);
         if (web == null) {
             Toast.makeText(this, "新建失败：网页控件还没准备好，稍等一下再试", Toast.LENGTH_SHORT).show();
             logMsg("（窗口）新建失败：网页控件为空");
@@ -9576,12 +9529,10 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
         try {
             String nu = nextUniqueUa();
-            tabUrls.add(url == null || url.length() == 0 ? HOME : url);
-            tabTitles.add(title == null ? "新窗口" : title);
-            tabUas.add(nu);
-            tabUaLock.add(Boolean.FALSE);
-            tabLoading.add(Boolean.TRUE);
-            tabCur = tabUrls.size() - 1;
+            int ni = winStore.add(url == null || url.length() == 0 ? HOME : url,
+                    title == null ? "新窗口" : title, nu, false, true,
+                    new WinCookieJar(), false);
+            tabCur = ni;
             ensureWinSlots();
             updateWinBadge();
             return true;
@@ -9597,14 +9548,19 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         if (now - lastMulti < 800) return;
         lastMulti = now;
-        if (tabUrls.isEmpty()) recordTab(curUrl);
+        if (winStore.urls.isEmpty()) recordTab(curUrl);
+        int made = 0;
         for (int k = 0; k < n; k++) {
             if (!tryAddWindow(HOME, "新窗口")) break;
+            made++;
         }
-        tabCur = tabUrls.size() - 1;
+        tabCur = winStore.urls.size() - 1;
         updateWinBadge();
         activateTab(tabCur, HOME);
-        Toast.makeText(this, "已新建 " + n + " 个窗口，共 " + tabUrls.size() + " 个", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, made == n
+                ? ("已新建 " + made + " 个窗口，共 " + winStore.urls.size() + " 个")
+                : ("已新建 " + made + " 个（请求 " + n + " 个，其余创建失败），共 " + winStore.urls.size() + " 个"),
+                Toast.LENGTH_SHORT).show();
         showTabs();
     }
 
@@ -9619,7 +9575,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "脚本列表是空的：先「＋添加」或「录制」生成脚本", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (tabUrls.size() < 2) {
+        if (winStore.urls.size() < 2) {
             Toast.makeText(this, "现在只有 1 个窗口，先「一键多开」再加几个", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -9633,8 +9589,8 @@ public class MainActivity extends Activity {
         batchWaitTok++;
         batchQueue.clear();
         batchReport.setLength(0);
-        int n = tabUrls.size();
-        for (int k = 0; k < n; k++) batchQueue.add((tabCur + k) % n);
+        int n = winStore.size();
+        for (int k = 0; k < n; k++) batchQueue.add(Long.valueOf(winStore.widAt((tabCur + k) % n)));
         batchMax = Math.max(1, getSharedPreferences("ab_ui", 0).getInt("batch_concurrency", 2));
         if (batchBar != null) batchBar.setVisibility(View.VISIBLE);
         if (batchPauseBtn != null) batchPauseBtn.setText("暂停");
@@ -9649,9 +9605,10 @@ public class MainActivity extends Activity {
         if (!batchMode) return;
         if (batchPaused) { updateBatchBar(null); return; }
         while (batchActive < batchMax && batchPos < batchQueue.size()) {
-            int idx = batchQueue.get(batchPos);
+            long wid = batchQueue.get(batchPos).longValue();
             batchPos++;
-            if (idx < 0 || idx >= tabUrls.size()) { batchFail++; continue; }
+            int idx = winStore.indexOfWid(wid);
+            if (idx < 0) { batchSkip++; continue; }
             RunCtx c = ctxOf(idx);
             if (c != null && c.running) { batchActive++; continue; }
             JSONArray copySteps = null;
@@ -9663,12 +9620,12 @@ public class MainActivity extends Activity {
             if (!ok) {
                 batchActive = Math.max(0, batchActive - 1);
                 batchFail++;
-                batchReport.append("✗ 第 ").append(batchPos).append(" 个窗口 ").append(tabHost(tabUrls.get(idx)))
+                batchReport.append("✗ 第 ").append(batchPos).append(" 个窗口 ").append(tabHost(winStore.urls.get(idx)))
                         .append("：窗口启动失败\n");
                 continue;
             }
-            if (idx < tabTitles.size()) {
-                String nm = tabTitles.get(idx);
+            if (idx < winStore.titles.size()) {
+                String nm = winStore.titles.get(idx);
                 logMsg("〔批量 " + batchPos + "/" + batchQueue.size() + "〕窗口" + (idx + 1) + " 启动：" + nm);
             }
             updateBatchBar(null);
@@ -9787,12 +9744,12 @@ public class MainActivity extends Activity {
         } else if (which == 2) {
             startBatchRun();
         } else if (which == 3) {
-            for (int i = 0; i < tabUrls.size(); i++) {
+            for (int i = 0; i < winStore.urls.size(); i++) {
                 if (i == tabCur) web.reload();
             }
-            Toast.makeText(this, "已刷新全部 " + tabUrls.size() + " 个窗口", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "已刷新全部 " + winStore.urls.size() + " 个窗口", Toast.LENGTH_SHORT).show();
         } else if (which == 4) {
-            final int willClose = Math.max(0, tabUrls.size() - 1);
+            final int willClose = Math.max(0, winStore.urls.size() - 1);
             if (willClose == 0) {
                 Toast.makeText(this, "现在只有一个窗口，没什么可关的", Toast.LENGTH_SHORT).show();
                 return;
@@ -9803,7 +9760,7 @@ public class MainActivity extends Activity {
                             + "里面的页面进度、登录态都找不回来。")
                     .setPositiveButton("关闭其他", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int i) {
-                            int before = tabUrls.size();
+                            int before = winStore.urls.size();
                             closeOtherWindowsKeepCurrent();
                             Toast.makeText(MainActivity.this, "已关闭其他 " + (before - 1) + " 个窗口，只剩当前这一个", Toast.LENGTH_SHORT).show();
                         }
@@ -9815,8 +9772,8 @@ public class MainActivity extends Activity {
             startRun();
         } else if (which == 7) {
             // 清单 T051：所有窗口都关掉，回到单个首页窗口，并清掉历史栈释放内存
-            final int cnt = tabUrls.size();
-            if (cnt <= 1 && tabUrls.size() > 0 && tabUrls.get(0).equals(HOME)) {
+            final int cnt = winStore.urls.size();
+            if (cnt <= 1 && winStore.urls.size() > 0 && winStore.urls.get(0).equals(HOME)) {
                 Toast.makeText(this, "已经是单个首页窗口了", Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -9826,20 +9783,8 @@ public class MainActivity extends Activity {
                     .setPositiveButton("全部关闭", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int i) {
                             stopRunsForWindowReset("关闭全部窗口");
-                            tabUrls.clear();
-                            tabTitles.clear();
-                            tabUas.clear();
-                            tabUaLock.clear();
-                            tabLoading.clear();
-                            winJars.clear();
-                            winCookieSeed.clear();
-                            tabUrls.add(HOME);
-                            tabTitles.add("新窗口");
-                            tabUas.add("");
-                            tabUaLock.add(Boolean.FALSE);
-                            tabLoading.add(Boolean.FALSE);
-                            winJars.add(new WinCookieJar());
-                            winCookieSeed.add(Boolean.FALSE);
+                            winStore.clear();
+                            winStore.add(HOME, "新窗口", "", false, false, new WinCookieJar(), false);
                             saveWinCookieJars();
                             tabCur = 0;
                             try { if (web != null) web.clearHistory(); } catch (Throwable ignored) { }
@@ -9859,36 +9804,27 @@ public class MainActivity extends Activity {
             }
             stopRunsForWindowReset("打开书签窗口");
             destroyAllWinViews();
-            tabUrls.clear();
-            tabTitles.clear();
-            tabUas.clear();
-            tabUaLock.clear();
-            tabLoading.clear();
-            winJars.clear();
-            winCookieSeed.clear();
+            winStore.clear();
             for (String[] a : bm) {
-                tabUrls.add(a[1]);
-                tabTitles.add(a[0]);
-                tabUas.add(nextUniqueUa());
-                tabUaLock.add(Boolean.FALSE);
-                tabLoading.add(Boolean.FALSE);
-                winJars.add(new WinCookieJar());
-                winCookieSeed.add(Boolean.FALSE);
+                winStore.add(a[1], a[0], "", false, false, new WinCookieJar(), false);
             }
+            /* 同上：先补齐全部槽位，再逐窗分配；不能在上面的循环里边 add 边 nextUniqueUa */
+            ensureUaSlots();
+            for (int bi2 = 0; bi2 < winStore.urls.size(); bi2++) winStore.uas.set(bi2, nextUniqueUa());
             tabCur = 0;
             // 恢复时按最近使用时间排序：最常用的窗口排在最前（T057）
             for (String[] a : bm) touchTab(a[1], a[0]);
             sortTabsByRecent();
             tabCur = 0;
             ensureWinSlots();
-            activateTab(0, tabUrls.get(0));
+            activateTab(0, winStore.urls.get(0));
         }
     }
 
     /** 底部 [n]：多窗口列表，和原版一样 */
     /** 长按「新建窗口」：选择空白页还是从当前页派生（T050） */
     private void showNewTabCard(final Dialog tabsDlg, final View anchor) {
-        final String cur = tabCur >= 0 && tabCur < tabUrls.size() ? tabUrls.get(tabCur) : HOME;
+        final String cur = tabCur >= 0 && tabCur < winStore.urls.size() ? winStore.urls.get(tabCur) : HOME;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundResource(R.drawable.bg_pop_card);
@@ -9919,11 +9855,11 @@ public class MainActivity extends Activity {
                         Toast.makeText(MainActivity.this, "新窗口从首页开始", Toast.LENGTH_SHORT).show();
                         dg("新窗口：空白页");
                     } else {
-                        String t = tabCur < tabTitles.size() ? tabTitles.get(tabCur) : "";
+                        String t = tabCur < winStore.titles.size() ? winStore.titles.get(tabCur) : "";
                         tryAddWindow(cur, t.length() > 0 ? (t + " · 副本") : tabHost(cur) + " 副本");
                         /* tryAddWindow 只入列表并改 tabCur，不会切 web；这里必须真正激活副本，
                            否则 tabCur 指向新窗、web 仍是旧窗，后续刷新/冻结/脚本都会错位。 */
-                        activateTab(tabUrls.size() - 1, cur);
+                        activateTab(winStore.urls.size() - 1, cur);
                         Toast.makeText(MainActivity.this, "新窗口从当前页复制：" + cut(tabHost(cur), 18), Toast.LENGTH_SHORT).show();
                     }
                     try { tabsDlg.dismiss(); } catch (Throwable ignored) { }
@@ -9959,8 +9895,8 @@ public class MainActivity extends Activity {
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         sv.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        for (int i = 0; i < Math.max(1, tabUrls.size()); i++) {
-            final String u = i < tabUrls.size() ? tabUrls.get(i) : HOME;
+        for (int i = 0; i < Math.max(1, winStore.urls.size()); i++) {
+            final String u = i < winStore.urls.size() ? winStore.urls.get(i) : HOME;
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.topMargin = dp(4);
             list.addView(buildTabRow(dlg, i, u), rlp);
@@ -10016,13 +9952,13 @@ public class MainActivity extends Activity {
         mk.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (!tryAddWindow(HOME, "新窗口")) return;
-                final int ni = tabUrls.size() - 1;
+                final int ni = winStore.urls.size() - 1;
                 LinearLayout.LayoutParams rlp2 = new LinearLayout.LayoutParams(-1, -2);
                 rlp2.topMargin = dp(4);
                 list.addView(buildTabRow(dlg, ni, HOME), rlp2);
                 sv.post(new Runnable() { public void run() { sv.fullScroll(View.FOCUS_DOWN); } });
                 activateTab(ni, HOME);
-                Toast.makeText(MainActivity.this, "已新建第 " + tabUrls.size() + " 个窗口", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "已新建第 " + winStore.urls.size() + " 个窗口", Toast.LENGTH_SHORT).show();
             }
         });
         more.setOnClickListener(new View.OnClickListener() {
@@ -11843,10 +11779,10 @@ public class MainActivity extends Activity {
         java.util.List<String[]> rows = new java.util.ArrayList<String[]>();
 
         String g = "窗口";
-        rows.add(new String[] { g, "当前窗口", "第 " + (tabCur + 1) + " 个 / 共 " + tabUrls.size() + " 个" });
-        int listN = Math.min(tabUrls.size(), 4);
-        for (int i = 0; i < listN; i++) rows.add(new String[] { g, "窗口 " + (i + 1), shorten(tabUrls.get(i), 42) });
-        if (tabUrls.size() > 4) rows.add(new String[] { g, "其它窗口", "另有 " + (tabUrls.size() - 4) + " 个" });
+        rows.add(new String[] { g, "当前窗口", "第 " + (tabCur + 1) + " 个 / 共 " + winStore.urls.size() + " 个" });
+        int listN = Math.min(winStore.urls.size(), 4);
+        for (int i = 0; i < listN; i++) rows.add(new String[] { g, "窗口 " + (i + 1), shorten(winStore.urls.get(i), 42) });
+        if (winStore.urls.size() > 4) rows.add(new String[] { g, "其它窗口", "另有 " + (winStore.urls.size() - 4) + " 个" });
 
         g = "设备";
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -14843,7 +14779,7 @@ public class MainActivity extends Activity {
     private int uaOwnCount() {
         int n = 0;
         ensureUaSlots();
-        for (int i = 0; i < tabUas.size(); i++) if (tabUas.get(i).length() > 0) n++;
+        for (int i = 0; i < winStore.uas.size(); i++) if (winStore.uas.get(i).length() > 0) n++;
         return n;
     }
 
@@ -14851,8 +14787,8 @@ public class MainActivity extends Activity {
         ensureUaSlots();
         int dup = 0;
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
-        for (int i = 0; i < tabUas.size(); i++) {
-            String u = tabUas.get(i);
+        for (int i = 0; i < winStore.uas.size(); i++) {
+            String u = winStore.uas.get(i);
             if (u == null || u.length() == 0) continue;
             if (!seen.add(u.toLowerCase())) dup++;
         }
@@ -14864,14 +14800,14 @@ public class MainActivity extends Activity {
         ensureUaSlots();
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
         int fixed = 0;
-        for (int i = 0; i < tabUrls.size(); i++) {
-            String u = tabUas.get(i);
+        for (int i = 0; i < winStore.urls.size(); i++) {
+            String u = winStore.uas.get(i);
             boolean bad = u == null || u.length() == 0 || seen.contains(u.toLowerCase());
             if (bad && !uaLocked(i)) {
                 String nu = nextUniqueUa();
-                tabUas.set(i, nu);
+                winStore.uas.set(i, nu);
                 fixed++;
-                WebView vw = i < winWebs.size() ? winWebs.get(i) : null;
+                WebView vw = i < winStore.webs.size() ? winStore.webs.get(i) : null;
                 if (vw != null) {
                     applyWinUa(i, vw);
                     if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
@@ -14890,16 +14826,16 @@ public class MainActivity extends Activity {
         ensureUaSlots();
         StringBuilder sb = new StringBuilder();
         sb.append("每窗一套独立身份，网站看到的不只是 UA。\n")
-          .append("窗口 ").append(tabUrls.size()).append(" 个 · 身份包 ").append(fpReadyCount())
+          .append("窗口 ").append(winStore.urls.size()).append(" 个 · 身份包 ").append(fpReadyCount())
           .append(" 套 · 参数重复 ").append(fpDuplicateCount()).append(" 个\n")
           .append("锁定标识的窗口，整套设备参数也一起锁定。\n\n");
-        int shown = Math.min(tabUrls.size(), 30);
+        int shown = Math.min(winStore.urls.size(), 30);
         for (int i = 0; i < shown; i++) {
             sb.append(i == tabCur ? "▶ " : "  ").append("第 ").append(i + 1).append("窗 · ")
               .append(cut(uaShortLabel(i), 12)).append(uaLocked(i) ? " · 锁定" : "").append("\n    ")
               .append(fpDetail(i)).append("\n");
         }
-        if (tabUrls.size() > shown) sb.append("…… 另有 ").append(tabUrls.size() - shown).append(" 个窗口\n");
+        if (winStore.urls.size() > shown) sb.append("…… 另有 ").append(winStore.urls.size() - shown).append(" 个窗口\n");
         new AlertDialog.Builder(this, R.style.ABDialog)
                 .setTitle("每窗完整身份包")
                 .setMessage(sb.toString())
@@ -14939,8 +14875,8 @@ public class MainActivity extends Activity {
         head.addView(title);
         TextView sub = new TextView(this);
         sub.setText("内置 " + UA_PRESETS.length + " 条 + 无限合成 · 可自动分配 " + uaPoolCount() + " 条 · "
-                + tabUrls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）\n"
-                + "完整身份包 " + fpReadyCount() + "/" + tabUrls.size()
+                + winStore.urls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）\n"
+                + "完整身份包 " + fpReadyCount() + "/" + winStore.urls.size()
                 + "（设备参数重复 " + fpDuplicateCount() + "）");
         sub.setTextSize(10.5f);
         sub.setTextColor(0xFF8FA3BF);
@@ -15079,7 +15015,7 @@ public class MainActivity extends Activity {
         wh.setPadding(0, dp(12), 0, dp(4));
         body.addView(wh);
 
-        int shown = Math.min(tabUrls.size(), 40);
+        int shown = Math.min(winStore.urls.size(), 40);
         for (int i = 0; i < shown; i++) {
             final int idx = i;
             LinearLayout row = new LinearLayout(this);
@@ -15115,8 +15051,8 @@ public class MainActivity extends Activity {
                         return;
                     }
                     String nu = nextUniqueUa();
-                    tabUas.set(idx, nu);
-                    WebView vw = idx < winWebs.size() ? winWebs.get(idx) : null;
+                    winStore.uas.set(idx, nu);
+                    WebView vw = idx < winStore.webs.size() ? winStore.webs.get(idx) : null;
                     if (vw != null) {
                         applyWinUa(idx, vw);
                         if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
@@ -15130,9 +15066,9 @@ public class MainActivity extends Activity {
             rlp.bottomMargin = dp(4);
             body.addView(row, rlp);
         }
-        if (tabUrls.size() > shown) {
+        if (winStore.urls.size() > shown) {
             TextView more = new TextView(this);
-            more.setText("另有 " + (tabUrls.size() - shown) + " 个窗口，进多窗口列表逐个换");
+            more.setText("另有 " + (winStore.urls.size() - shown) + " 个窗口，进多窗口列表逐个换");
             more.setTextSize(10.5f);
             more.setTextColor(0xFF7C8695);
             more.setPadding(0, dp(2), 0, dp(4));
@@ -15255,16 +15191,16 @@ public class MainActivity extends Activity {
             row.addView(u);
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    if (tabUrls.isEmpty()) return;
+                    if (winStore.urls.isEmpty()) return;
                     String nu = ua;
-                    for (int j = 0; j < tabUas.size(); j++) {
-                        if (j != tabCur && nu.equalsIgnoreCase(tabUas.get(j))) {
+                    for (int j = 0; j < winStore.uas.size(); j++) {
+                        if (j != tabCur && nu.equalsIgnoreCase(winStore.uas.get(j))) {
                             Toast.makeText(MainActivity.this, "这个标识已被第 " + (j + 1) + " 窗使用，"
                                     + "想不重复请用「补齐全部不重复」", Toast.LENGTH_LONG).show();
                         }
                     }
-                    tabUas.set(tabCur, nu);
-                    WebView vw = tabCur < winWebs.size() ? winWebs.get(tabCur) : null;
+                    winStore.uas.set(tabCur, nu);
+                    WebView vw = tabCur < winStore.webs.size() ? winStore.webs.get(tabCur) : null;
                     if (vw != null) {
                         applyWinUa(tabCur, vw);
                         if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
@@ -18571,9 +18507,9 @@ public class MainActivity extends Activity {
         super.onResume();
         if (freezeBg) {
             /* 只恢复当前窗和真正在跑的窗口；空闲窗口保持冻结，避免一回到前台几十个页面一起醒。 */
-            for (int i = 0; i < winWebs.size(); i++) {
+            for (int i = 0; i < winStore.webs.size(); i++) {
                 if (i != tabCur && !hasRunningCtx(i)) continue;
-                WebView vw = winWebs.get(i);
+                WebView vw = winStore.webs.get(i);
                 if (vw != null) { try { vw.onResume(); } catch (Throwable ignored) { } }
             }
             freezeIdleWindows();
@@ -18606,8 +18542,8 @@ public class MainActivity extends Activity {
         // 退到后台就把内存里的脚本、设置落盘，避免被系统直接杀掉时丢改动
         try { saveData(); } catch (Throwable ignored) { }
         try { saveWinCookieJars(); } catch (Throwable ignored) { }
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw == null) continue;
             /* 4.14.94：正在走步骤的窗口不能跟着 Activity 一起 onPause，
                否则前台服务还在、脚本却停了。只暂停空闲/已暂停的窗口。 */
@@ -18628,9 +18564,9 @@ public class MainActivity extends Activity {
                 WebTranslate.trimMemory();
                 /* 4.14.95：不设窗口硬上限，低内存时只回收后台空闲 WebView 的渲染内存，
                    不销毁窗口、不丢页面；正在跑脚本的窗口和当前窗口跳过。 */
-                for (int i = 0; i < winWebs.size(); i++) {
+                for (int i = 0; i < winStore.webs.size(); i++) {
                     if (i == tabCur || isActiveRunWin(i)) continue;
-                    WebView vw = winWebs.get(i);
+                    WebView vw = winStore.webs.get(i);
                     if (vw != null) { try { vw.freeMemory(); } catch (Throwable ignored) { } }
                 }
             }
@@ -18652,42 +18588,21 @@ public class MainActivity extends Activity {
         try { stopService(new Intent(this, KeepAliveService.class)); } catch (Throwable ignored) { }
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) { }
         wakeLock = null;
-        for (int i = 0; i < winWebs.size(); i++) {
-            WebView vw = winWebs.get(i);
+        for (int i = 0; i < winStore.webs.size(); i++) {
+            WebView vw = winStore.webs.get(i);
             if (vw == null) continue;
             try { vw.onPause(); } catch (Throwable ignored) { }
             try { vw.loadUrl("about:blank"); } catch (Throwable ignored) { }
             try { vw.destroy(); } catch (Throwable ignored) { }
         }
-        winWebs.clear();
+        WebView last = web;
+        if (last != null && !winStore.webs.contains(last)) {
+            try { last.onPause(); } catch (Throwable ignored) { }
+            try { last.destroy(); } catch (Throwable ignored) { }
+        }
+        winStore.clearWebViews();
         web = null;
         super.onDestroy();
-    }
-
-    @Override
-    public boolean onKeyDown(int code, KeyEvent e) {
-        if (code == KeyEvent.KEYCODE_BACK) {
-            /* 返回键是“退回上一级”，不是“退出程序”：先收最上层的浮层，一层一层退 */
-            try {
-                if (activePop != null && activePop.isShowing()) { activePop.dismiss(); return true; }
-            } catch (Throwable ignored) { }
-            if (menuDlg != null && menuDlg.isShowing()) { menuDlg.dismiss(); return true; }
-            if (settingsLayer != null) { closeSettings(); return true; }
-            if (panelOpen) { setPanel(false); return true; }
-            if (web != null && web.canGoBack()) { web.goBack(); return true; }
-            new AlertDialog.Builder(this, R.style.ABDialog)
-                    .setMessage("退出自动浏览器？")
-                    .setPositiveButton("退出", new DialogInterface.OnClickListener() {
-                        public void onClick(DialogInterface d, int i) {
-                            stopRun("退出程序");
-                            finish();
-                        }
-                    })
-                    .setNegativeButton("继续用", null)
-                    .show();
-            return true;
-        }
-        return super.onKeyDown(code, e);
     }
 
     /* ---------------- 适配器 ---------------- */
@@ -18916,9 +18831,9 @@ public class MainActivity extends Activity {
     /* ---------------- JS 桥 ---------------- */
 
     public class Bridge {
-        private final int win;
-        public Bridge() { this(0); }
-        public Bridge(int win) { this.win = win; }
+        /* 4.15.0：Bridge 持有自己的 WebView，回调时反查窗口，不保存可变下标 */
+        private final WebView view;
+        public Bridge(WebView v) { this.view = v; }
 
         /** 审查元素：网页里点选某个元素后，把它的标签/类名/文本/HTML 回传到这里 */
         @JavascriptInterface
@@ -18927,8 +18842,6 @@ public class MainActivity extends Activity {
                 public void run() { showDevPickResult(json); }
             });
         }
-
-        private final java.util.concurrent.Semaphore trSem = new java.util.concurrent.Semaphore(6);
 
         /** 找可用地址：从失败网址反推关键词，去搜索引擎翻，再逐个探测哪些真的能打开 */
         @JavascriptInterface
@@ -19079,7 +18992,7 @@ public class MainActivity extends Activity {
         public void stepDone(final String result) {
             ui.post(new Runnable() {
                 public void run() {
-                    RunCtx c = ctxOf(win);
+                    RunCtx c = ctxOf(view);
                     if (c == null || !c.running) return;
                     enterCtx(c);
                     try {

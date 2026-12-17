@@ -23,6 +23,8 @@ public class RunCtx {
 
     // ---- 窗口身份 ----
     public int win = -1;
+    /** 4.15.0：稳定窗口身份，排序/关窗只改 win 下标，不改 wid */
+    public long wid = 0L;
     public WebView wv;
     public String name = "";
     public String url = "";
@@ -71,7 +73,4 @@ public class RunCtx {
     public boolean ended = false;
     public boolean noSpawn = false;   // 子窗口不再继续开新窗口，避免同脚本递归爆炸
 
-    public boolean isAlive() {
-        return running && !ended && win >= 0;
-    }
 }

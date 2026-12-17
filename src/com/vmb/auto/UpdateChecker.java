@@ -169,10 +169,13 @@ public class UpdateChecker {
             if (code != 200) throw new Exception("HTTP " + code);
             InputStream is = c.getInputStream();
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int n, total = 0;
-            while ((n = is.read(buf)) > 0 && total < 65536) { bo.write(buf, 0, n); total += n; }
-            is.close();
+            try {
+                byte[] buf = new byte[4096];
+                int n, total = 0;
+                while ((n = is.read(buf)) > 0 && total < 65536) { bo.write(buf, 0, n); total += n; }
+            } finally {
+                try { is.close(); } catch (Throwable ignored) { }
+            }
             String body = new String(bo.toByteArray(), "UTF-8").trim();
             if (body.length() == 0) throw new Exception("EMPTY");
             if (body.charAt(0) != '{') throw new Exception("NOT_JSON");

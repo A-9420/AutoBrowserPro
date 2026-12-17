@@ -114,10 +114,13 @@ public class WinCookieJar {
             String[] parts = setCookie.split(";");
             for (int i = 1; i < parts.length; i++) {
                 String p = parts[i].trim();
-                int d = p.toLowerCase(Locale.US).indexOf("domain=");
-                if (d >= 0) {
-                    String dm = p.substring(d + 7).trim();
-                    if (dm.length() > 0) domain = dm.toLowerCase(Locale.US);
+                String pl = p.toLowerCase(Locale.US);
+                /* 必须是属性名 domain=，不能把 xdomain= 之类误当 Domain */
+                if (pl.startsWith("domain=")) {
+                    String dm = p.substring(7).trim().toLowerCase(Locale.US);
+                    String base = dm.startsWith(".") ? dm.substring(1) : dm;
+                    /* 只接受当前 host 本身或它的父域，拒绝外域 Set-Cookie 污染容器 */
+                    if (base.length() > 0 && (host.equals(base) || host.endsWith("." + base))) domain = dm;
                 }
             }
         } catch (Throwable ignored) { }
