@@ -5,3 +5,7 @@ src/com/vmb/auto/MainActivity.java	private void styleCardList(ListView lv)
 src/com/vmb/auto/MainActivity.java	private class CardAdapter extends ArrayAdapter<String>
 src/com/vmb/auto/MainActivity.java	final CardAdapter nodeAdapter
 src/com/vmb/auto/MainActivity.java	pill("一键检测可用", new Runnable() {
+src/com/vmb/auto/MainActivity.java	private String effectiveUa(int idx)
+src/com/vmb/auto/MainActivity.java	private int fillUniqueUa(boolean reloadCurrent)
+src/com/vmb/auto/MainActivity.java	private void uaCenterDialog(final int page)
+src/com/vmb/auto/MainActivity.java	uaCenterDialog(pg);
