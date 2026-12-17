@@ -16,21 +16,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Fetch 4.14.84 patches
+      - name: Sync 4.14.92 source from CDN
         run: |
           set -e
-          curl -fL --retry 2 --max-time 60 -o /tmp/m.patch "https://dpaste.org/1ZWxA/raw"
-          curl -fL --retry 2 --max-time 60 -o /tmp/r.patch "https://dpaste.org/xZO3f/raw"
-          curl -fL --retry 2 --max-time 60 -o /tmp/b.patch "https://dpaste.org/XS7xv/raw"
-          head -c7 /tmp/m.patch | grep -- 'diff --'
-          wc -c /tmp/m.patch /tmp/r.patch /tmp/b.patch
-      - name: Apply patches
-        run: |
-          set -e
-          for p in /tmp/m.patch /tmp/r.patch /tmp/b.patch; do
-            if [ "$(tail -c1 "$p" | wc -l)" -eq 0 ]; then echo >> "$p"; fi
-            git apply "$p"
-          done
+          if grep -q 'versionCode="503"' AndroidManifest.xml; then
+            echo already-synced-503
+            exit 0
+          fi
+          curl -fsSL --retry 2 --max-time 120 https://aka.doubaocdn.com/s/DAajgv6qha -o /tmp/ab92.zip
+          rm -rf /tmp/ab92 && mkdir -p /tmp/ab92
+          unzip -q /tmp/ab92.zip -d /tmp/ab92
+          test -f /tmp/ab92/AndroidManifest.xml
+          grep -q 'versionCode="503"' /tmp/ab92/AndroidManifest.xml
+          rm -rf src res assets docs
+          cp -a /tmp/ab92/src /tmp/ab92/res /tmp/ab92/assets /tmp/ab92/docs .
+          cp -a /tmp/ab92/AndroidManifest.xml /tmp/ab92/build.sh /tmp/ab92/update.json /tmp/ab92/本次更新.txt .
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
@@ -39,6 +39,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.84 (vc495) 标识中心"
+            git commit -m "sync source 4.14.92 (vc503) 类型表补齐与中文回环自检"
             git push
           fi
