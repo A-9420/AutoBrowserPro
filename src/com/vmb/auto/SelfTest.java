@@ -40,6 +40,12 @@ public class SelfTest {
         section("窗口标识池");
         checkUaPool();
 
+        section("书签/历史字段净化");
+        checkListCodec();
+
+        section("设置键位完整性");
+        checkSettings();
+
         long ms = System.currentTimeMillis() - t0;
         StringBuilder head = new StringBuilder();
         head.append("自动浏览器 Pro 脚本兼容自检\n");
@@ -354,6 +360,31 @@ public class SelfTest {
         else no("窗口标识池数量", "只有 " + size + " 个，低于基线 180");
         if (dup == 0) ok("窗口标识池无重复");
         else no("窗口标识池无重复", "有 " + dup + " 个重复 UA");
+    }
+
+    private static void checkListCodec() {
+        String title = ListCodec.clean("标题|A\n第二行");
+        java.util.ArrayList<String[]> one = new java.util.ArrayList<String[]>();
+        one.add(new String[] { title, "https://example.com/a?b=1", "2026-01-01" });
+        String raw = ListCodec.join(one);
+        java.util.ArrayList<String[]> two = ListCodec.parse(raw);
+        if (two.size() == 1) ok("标题含竖线/换行仍是一条记录");
+        else no("标题含竖线/换行仍是一条记录", "被拆成了 " + two.size() + " 条");
+        if (two.size() == 1 && "标题｜A 第二行".equals(two.get(0)[0])
+                && "https://example.com/a?b=1".equals(two.get(0)[1])) {
+            ok("字段净化保留网址与三列结构");
+        } else {
+            no("字段净化保留网址与三列结构", two.size() == 0 ? "空" : two.get(0)[0] + " / " + two.get(0)[1]);
+        }
+    }
+
+    private static void checkSettings() {
+        int n = MainActivity.settingsCount();
+        int dup = MainActivity.settingsDuplicateCount();
+        if (n >= 40) ok("设置项数量：" + n);
+        else no("设置项数量", "只有 " + n + " 项，低于 40 项基线");
+        if (dup == 0) ok("设置键位无重复");
+        else no("设置键位无重复", "有 " + dup + " 个重复 key");
     }
 
     private static void checkVars() throws RuntimeException {

@@ -1,42 +1,52 @@
-AutoBrowserPro 4.14.95（versionCode 506）
+AutoBrowserPro 4.14.96（versionCode 507）
 ========================================
 
-定位：4.14.94 交付后的增量收口，不再新增花活；批量状态、下载兜底、观察线程、
-低内存策略、窗口标识池、自检覆盖一次补齐。
+定位：4.14.95 交付后的整条链路复检，不新增花活；窗口单关、批量重置、书签字段、
+自动清弹层、页缓存设置、身份包平台、Cookie 头、下载完成回调，一次收口。
 
-一、批量任务收口
-1. 关闭其他/全部窗口、打开书签前调用 stopRunsForWindowReset 时，除了停 RunCtx，
-   现在还会隐藏批量栏、清空 batchQueue/batchReport、重置 batchPos/batchOk/batchFail/batchSkip，
-   避免下一次批量任务或窗口列表还看到上一轮的残留状态。
+一、窗口生命周期
+1. 手动点窗口 ✕ 不再走旧的“只删数组”路径，统一走 removeWindowAt：
+   关掉正在跑脚本的窗口会先停它自己的 RunCtx，再销毁 WebView。
+2. 关后台正在跑的窗口只打断它自己的调度令牌，不切全局执行字段，不误伤当前窗口。
+3. 批量任务进行中单关窗口，先把整批收拢，避免 batchQueue 下标错位。
+4. 关后台窗口不再重载当前页；只有关掉当前窗口才 activateTab 换页。
+5. 窗口按最近使用排序时，winWebs / runCtx.win / batchQueue 一起换下标，不再只换标题数组。
+6. 删除只写不读的 winAlive 字段，少一份状态。
 
-二、下载兼容再细分
-2. DownloadCompat 只在异常消息属于 visibility / Invalid value for visibility 时才降级重试；
-   URL、目标目录、权限类错误直接抛，不再把同一个坏请求重复提交两次。
-3. 每次提交补 setVisibleInDownloadsUi(true)；部分 ROM 校验这个旧开关，失败忽略，
-   不影响通知可见性回退。
+二、书签 / 历史
+7. 新增 ListCodec：标题/网址里的竖线和换行统一净化，落盘固定三列。
+8. 添加书签按网址去重，同网址只保留最新一条；保存/读取文件也走净化后的编码。
+9. 自检新增书签字段净化两项，标题含 “|” 和换行不再被拆成两条。
 
-三、下载观察线程生命周期
-4. watchDownload 原来每个任务起一个最长 2 小时的线程；Activity onDestroy 时把
-   dlWatchAlive 置 false，线程最多再等 2 秒就退出，不再持有已销毁页面。
+三、自动清弹层
+10. unmask.js 改为保守版：只清理明确的“打开 App / 下载 App / 阅读全文”浮层；
+    含输入框、表单、视频、支付、登录、验证码的容器一律跳过；
+    不再因为 fixed 且面积大就整块删除。
 
-四、低内存不设窗口硬上限
-5. onTrimMemory 到 RUNNING_LOW 时，只对非当前、非运行中的后台 WebView 调 freeMemory()，
-   回收渲染内存；不销毁窗口、不丢页面、不关脚本。窗口数量仍不设硬上限。
+四、设置
+11. “窗口最大页面缓存”不再只改数字：通过反射调用系统 WebSettings.setPageCacheCapacity；
+    系统 WebView 不提供时明确提示“保留系统默认”，不静默假生效。
+12. 清除缓存同时清掉全部窗口的历史导航，不再只清当前窗口。
+13. 设置页键位自检：40 项、无重复 key；设置入口重复校验仍为 0。
 
-五、窗口标识池
-6. isWindowUaPreset 纳入 Windows / Mac / Linux / ChromeOS，桌面端标识也能进入每窗自动分配池。
-7. 修掉 iPadOS 17.5 与 iPadOS 17 两条完全相同的 UA；现在窗口池 194 个标识，0 重复。
-8. SelfTest 新增“窗口标识池”两项：数量 ≥180、无重复 UA；自检从 67 项升到 69 项。
+五、标识与 Cookie
+14. 身份包平台修正：Linux / ChromeOS 桌面 UA 返回 Linux x86_64 + Mesa 显卡，
+    不再错配 Win32。
+15. Cookie 头按“精确域优先、父域从长到短”排序，并按 Cookie 名去重，
+    避免父子域同名 Cookie 混在一起。
 
-六、验证
-9. JVM 自检：69 通过 / 0 失败 / 2 跳过，ALL PASS。
-10. 出包前自查：0 编译错误、功能锚点全过、功能入口无重复、zip 完整、签名通过、4 字节对齐通过。
-11. aapt2：versionCode 506 / versionName 4.14.95 / minSdk 24 / targetSdk 34。
-12. ab.js 守卫与 __version 均为 4.14.95；node --check 通过。
+六、下载
+16. 下载观察线程 query 的 Cursor 在 finally 关闭；下载服务为空直接退出观察。
+17. 下载完成回调先检查 Activity 是否已销毁 / 观察线程是否已停，避免销毁后弹 Toast。
+
+七、验证
+18. JVM 自检：73 通过 / 0 失败 / 2 跳过，ALL PASS。
+19. 出包前自查：0 编译错误、功能锚点全过、功能入口无重复、zip 完整、签名通过、4 字节对齐通过。
+20. aapt2：versionCode 507 / versionName 4.14.96 / minSdk 24 / targetSdk 34。
 
 产物
-- APK：24,268,016 字节
-- SHA-256：0b56c4506a9fe5307943eae3adef82d5a5fcf3e7c0e809158ed3556d3a51ea91
+- APK：24,272,112 字节
+- SHA-256：6f38eae28577529833cd1b9eeee5800b3db4846a707eca8bcb0c9560392da9e9
 - 安装：先卸载旧版、清数据，再全新安装。
 
 未支持项（不猜测）

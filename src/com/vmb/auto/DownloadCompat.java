@@ -46,10 +46,15 @@ public final class DownloadCompat {
     }
 
     private static boolean isVisibilityIssue(RuntimeException e) {
-        if (e == null) return false;
-        String m = e.getMessage();
-        if (m == null) return false;
-        String low = m.toLowerCase();
-        return low.contains("visibility") || low.contains("invalid value for visibility");
+        Throwable t = e;
+        for (int i = 0; t != null && i < 5; i++) {
+            String m = t.getMessage();
+            if (m != null) {
+                String low = m.toLowerCase();
+                if (low.contains("visibility") || low.contains("invalid value for visibility")) return true;
+            }
+            t = t.getCause();
+        }
+        return false;
     }
 }
