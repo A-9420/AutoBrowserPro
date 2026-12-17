@@ -1,52 +1,44 @@
-AutoBrowserPro 4.14.94（versionCode 505）
+AutoBrowserPro 4.14.95（versionCode 506）
 ========================================
 
-定位：把 4.14.93 交付后仍然存在的“下载失败、后台脚本停、关窗残留、窗口数组错位、死代码”一次性收口；
-原版 3.4.1 的 30 类中文脚本字段已再次比对，没有新增缺失。
+定位：4.14.94 交付后的增量收口，不再新增花活；批量状态、下载兜底、观察线程、
+低内存策略、窗口标识池、自检覆盖一次补齐。
 
-一、你截图里的下载失败
-1. 新增 DownloadCompat：每次重建 DownloadManager.Request，先按“完成时通知”提交，ROM 抛
-   Invalid value for visibility: 2 / IllegalArgumentException 时自动退回最保守的 VISIBILITY_VISIBLE。
-2. 下载失败不再只捕 SecurityException；RuntimeException 也会走兼容层，不会一次就把任务判死。
-3. 检查更新下载也走同一套兼容层，并在 APK 地址为空时直接提示，不再拿空 URL 去撞系统。
+一、批量任务收口
+1. 关闭其他/全部窗口、打开书签前调用 stopRunsForWindowReset 时，除了停 RunCtx，
+   现在还会隐藏批量栏、清空 batchQueue/batchReport、重置 batchPos/batchOk/batchFail/batchSkip，
+   避免下一次批量任务或窗口列表还看到上一轮的残留状态。
 
-二、后台脚本不再被 Activity 连带暂停
-4. onPause 只暂停空闲/已暂停窗口；正在走步骤的活动窗口保持 onResume 状态，前台服务还在，脚本不停。
-5. onResume 只恢复当前窗和真正在跑的窗口，再统一冻结空闲窗，不会一回前台几十个页面一起醒。
-6. activateTab 切窗后统一 freezeIdleWindows，隐藏的窗口不再继续合成、跑定时器。
+二、下载兼容再细分
+2. DownloadCompat 只在异常消息属于 visibility / Invalid value for visibility 时才降级重试；
+   URL、目标目录、权限类错误直接抛，不再把同一个坏请求重复提交两次。
+3. 每次提交补 setVisibleInDownloadsUi(true)；部分 ROM 校验这个旧开关，失败忽略，
+   不影响通知可见性回退。
 
-三、多窗口收口
-7. 关闭其他窗口：先停掉所有 RunCtx，再销毁非当前 WebView，同步 tabUrls/tabTitles/tabUas/tabUaLock/
-   tabLoading/winJars/winCookieSeed，最后激活保留窗口，不再出现数组和 WebView 对不上。
-8. 关闭全部窗口：先停运行上下文，清空全部数组与 Cookie 容器，只保留当前 WebView 重载首页，
-   并重新套用窗口 1 的标识；不会留下指向已销毁 WebView 的 activeCtx。
-9. 从当前页复制窗口：创建后立即 activateTab 到新窗口，修掉“新窗已建、web 还停在旧窗”的错位。
-10. 手动关窗：补 syncWakeLock 和 freezeIdleWindows；关掉最后一个运行窗会撤销前台服务/唤醒锁。
-11. 窗口重置停止改为静默清理，不再弹“批量任务已停止”的误导 Toast，也不重复刷批量统计。
+三、下载观察线程生命周期
+4. watchDownload 原来每个任务起一个最长 2 小时的线程；Activity onDestroy 时把
+   dlWatchAlive 置 false，线程最多再等 2 秒就退出，不再持有已销毁页面。
 
-四、标识与书签
-12. Windows 10 · Chrome 140 与 Windows 11 · Chrome 140 的 UA 完全相同，已改为 Chrome 139，保留原下标。
-13. iPad Safari 标识更新为 iPadOS 17.5，名称与 UA 对齐。
-14. 打开书签窗口：原来不管书签是否为空都弹“书签是空的”，已改成只有空列表才提示；
-    同时先销毁旧 WebView、清空 tabLoading/winJars/winCookieSeed，避免槽位串位和内存泄漏。
+四、低内存不设窗口硬上限
+5. onTrimMemory 到 RUNNING_LOW 时，只对非当前、非运行中的后台 WebView 调 freeMemory()，
+   回收渲染内存；不销毁窗口、不丢页面、不关脚本。窗口数量仍不设硬上限。
 
-五、死代码与重复
-15. 删除 20 个无调用私有方法（链接相关度、旧清空、旧脚本管理、旧复制/帮助、旧 Cookie 计数、
-    旧 UA 判重、空 trimAlive、batchNext、旧表格/地址格式化、旧节点状态等），编译验证通过。
-16. 资源与 assets 全量哈希比对：0 组重复；功能入口校验：无重复、无残留。
-17. 出包前自查的功能锚点已从过期的「一键检测列表」更新为当前「一键检测可用」，自查重新通过。
+五、窗口标识池
+6. isWindowUaPreset 纳入 Windows / Mac / Linux / ChromeOS，桌面端标识也能进入每窗自动分配池。
+7. 修掉 iPadOS 17.5 与 iPadOS 17 两条完全相同的 UA；现在窗口池 194 个标识，0 重复。
+8. SelfTest 新增“窗口标识池”两项：数量 ≥180、无重复 UA；自检从 67 项升到 69 项。
 
 六、验证
-18. JVM 脚本自检：67 通过 / 0 失败 / 2 跳过，ALL PASS。
-19. ab.js / trans.js node --check 通过，ab.js 守卫与 __version 均为 4.14.94。
-20. aapt2 badging：versionCode 505 / versionName 4.14.94 / minSdk 24 / targetSdk 34。
-21. zipalign -c -p 4 通过；apksigner verify 通过；出包前自查结论：自查通过。
+9. JVM 自检：69 通过 / 0 失败 / 2 跳过，ALL PASS。
+10. 出包前自查：0 编译错误、功能锚点全过、功能入口无重复、zip 完整、签名通过、4 字节对齐通过。
+11. aapt2：versionCode 506 / versionName 4.14.95 / minSdk 24 / targetSdk 34。
+12. ab.js 守卫与 __version 均为 4.14.95；node --check 通过。
 
 产物
 - APK：24,268,016 字节
-- SHA-256：2ebc4f679f866870b1fc8f7f3dd419ae41ff797920597544326a45b122b9b596
+- SHA-256：0b56c4506a9fe5307943eae3adef82d5a5fcf3e7c0e809158ed3556d3a51ea91
 - 安装：先卸载旧版、清数据，再全新安装。
 
 未支持项（不猜测）
-- 原版「加密脚本」「网页源码替换」：dex 被 360 加固，缺真实 .zds 字段样本，继续明确跳过。
-- 原版「数值判断」复合序列化仍多路兼容；拿到真实样本后可逐字节对齐。
+- 原版「加密脚本」「网页源码替换」：dex 被 360 加固，仍缺真实 .zds 字段样本，继续跳过。
+- 原版「数值判断」复合序列化：继续多路兼容，拿到真实样本后再逐字节对齐。

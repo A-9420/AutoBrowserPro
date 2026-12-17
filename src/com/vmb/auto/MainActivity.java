@@ -221,6 +221,7 @@ public class MainActivity extends Activity {
     /* 原版 3.4.1 设置项补齐后的运行态开关 */
     private boolean nightMode = false;
     private boolean freezeBg = true;   /* 后台空闲窗口暂停渲染/定时器，跑脚本的窗口不冻结 */
+    private volatile boolean dlWatchAlive = true;   /* 4.14.95：Activity 销毁后停止下载观察线程 */
     private boolean gestureOn = true;
     private boolean saveHistoryOn = true;
     private boolean loadFailPause = true;
@@ -1396,7 +1397,7 @@ public class MainActivity extends Activity {
             { "Mac · Safari 17.4", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15" },
             { "Mac · Chrome 124", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" },
             { "Linux · Chrome 124", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" },
-            { "iPad · iPadOS 17.5 Safari", "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" },
+            { "iPad · iPadOS 17.4 Safari", "Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1" },
             { "Android 手机 · Chrome 124", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36" },
             { "Android 平板 · Chrome 124", "Mozilla/5.0 (Linux; Android 13; SM-X910) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" },
             { "三星 Galaxy S23", "Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36" },
@@ -9051,9 +9052,10 @@ public class MainActivity extends Activity {
     }
 
     /** 只有“手机/平板/国内浏览器/常用 App”才拿来给窗口自动分配，桌面和爬虫不参与 */
-    private boolean isWindowUaPreset(String name) {
+    private static boolean isWindowUaPreset(String name) {
         if (name == null || name.length() == 0) return false;
-        String[] keys = { "Android", "iPhone", "iPad", "微信", "QQ", "抖音", "快手", "小红书", "支付宝",
+        String[] keys = { "Android", "iPhone", "iPad", "Windows", "Mac", "Linux", "ChromeOS",
+                "微信", "QQ", "抖音", "快手", "小红书", "支付宝",
                 "UC", "夸克", "百度", "搜狗", "360", "2345", "猎豹", "傲游", "世界之窗", "华为", "小米",
                 "OPPO", "vivo", "荣耀", "三星", "一加", "真我", "iQOO", "魅族", "努比亚", "红魔", "索尼",
                 "华硕", "摩托罗拉", "中兴", "联想", "HarmonyOS", "Alook", "Via", "X 浏览器", "Firefox Focus",
@@ -9066,6 +9068,28 @@ public class MainActivity extends Activity {
 
 
     /** 造一个不重复但结构合法的安卓 UA：机型 × 安卓版本 × Chrome 版本 × Build 尾号 */
+    /** 4.14.95：窗口池规模与重复检测，给自检和发布前脚本共用 */
+    static int windowUaPoolSize() {
+        int n = 0;
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            if (UA_PRESETS[i][1] != null && UA_PRESETS[i][1].length() > 0
+                    && isWindowUaPreset(UA_PRESETS[i][0])) n++;
+        }
+        return n;
+    }
+
+    static int windowUaDuplicateCount() {
+        java.util.HashSet<String> seen = new java.util.HashSet<String>();
+        int dup = 0;
+        for (int i = 0; i < UA_PRESETS.length; i++) {
+            String ua = UA_PRESETS[i][1];
+            if (ua == null || ua.length() == 0) continue;
+            if (!isWindowUaPreset(UA_PRESETS[i][0])) continue;
+            if (!seen.add(ua.toLowerCase())) dup++;
+        }
+        return dup;
+    }
+
     private String synthUniqueUa(java.util.HashSet<String> used) {
         String[] models = { "Pixel 8", "SM-S921B", "V2241A", "PJD110", "24129PN74C", "ALN-AL00",
                 "PTP-AN00", "RMX5010", "CPH2583", "23127PN0CC", "M2407J9C", "XQ-CT72", "PGZ110",
@@ -9282,8 +9306,16 @@ public class MainActivity extends Activity {
         batchMode = false;
         batchPaused = false;
         batchActive = 0;
+        batchPos = 0;
+        batchOk = 0;
+        batchFail = 0;
+        batchSkip = 0;
+        batchQueue.clear();
+        batchReport.setLength(0);
         batchWaitTok++;
         stepTok++;
+        if (batchBar != null) batchBar.setVisibility(View.GONE);
+        if (batchPauseBtn != null) batchPauseBtn.setText("暂停");
         syncWakeLock();
         if (n > 0) logMsg("（窗口）" + why + "：已停止 " + n + " 个执行中的窗口");
     }
@@ -16684,7 +16716,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             public void run() {
                 DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                for (int i = 0; i < 3600; i++) {
+                for (int i = 0; i < 3600 && dlWatchAlive; i++) {
                     try { Thread.sleep(2000); } catch (Throwable ignored) { }
                     try {
                         DownloadManager.Query q = new DownloadManager.Query().setFilterById(id);
@@ -18526,6 +18558,13 @@ public class MainActivity extends Activity {
                 OcrDddd idle = OcrDddd.peek();
                 if (idle != null) idle.releaseIdle(60000);
                 WebTranslate.trimMemory();
+                /* 4.14.95：不设窗口硬上限，低内存时只回收后台空闲 WebView 的渲染内存，
+                   不销毁窗口、不丢页面；正在跑脚本的窗口和当前窗口跳过。 */
+                for (int i = 0; i < winWebs.size(); i++) {
+                    if (i == tabCur || isActiveRunWin(i)) continue;
+                    WebView vw = winWebs.get(i);
+                    if (vw != null) { try { vw.freeMemory(); } catch (Throwable ignored) { } }
+                }
             }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
                 OcrDddd now = OcrDddd.peek();
@@ -18540,6 +18579,7 @@ public class MainActivity extends Activity {
     }
 
     protected void onDestroy() {
+        dlWatchAlive = false;
         ui.removeCallbacksAndMessages(null);
         try { stopService(new Intent(this, KeepAliveService.class)); } catch (Throwable ignored) { }
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) { }
