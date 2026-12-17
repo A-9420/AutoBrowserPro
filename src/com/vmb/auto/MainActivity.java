@@ -9651,6 +9651,8 @@ public class MainActivity extends Activity {
     private boolean tryAddWindow(String url, String title) {
         ensureWinSlots();
         if (winStore.urls.isEmpty()) recordTab(curUrl);
+        /* 4.16.0：新建前先把已有空标识/重复标识收口，保证“新窗一开，全窗都不重复” */
+        fillUniqueUa(false);
         if (web == null) {
             Toast.makeText(this, "新建失败：网页控件还没准备好，稍等一下再试", Toast.LENGTH_SHORT).show();
             logMsg("（窗口）新建失败：网页控件为空");
@@ -9685,6 +9687,8 @@ public class MainActivity extends Activity {
         if (now - lastMulti < 800) return;
         lastMulti = now;
         if (winStore.urls.isEmpty()) recordTab(curUrl);
+        /* 4.16.0：一键多开前先给原窗口补独立标识，避免第 1 窗停留在“全局” */
+        fillUniqueUa(false);
         int made = 0;
         for (int k = 0; k < n; k++) {
             if (!tryAddWindow(HOME, "新窗口")) break;
@@ -14919,39 +14923,61 @@ public class MainActivity extends Activity {
         return n;
     }
 
+    /** 窗口实际生效的 UA：有独立标识用独立标识，空串才跟随全局 */
+    private String effectiveUa(int idx) {
+        ensureUaSlots();
+        if (idx < 0 || idx >= winStore.uas.size()) return resolvedUa(null);
+        String u = winStore.uas.get(idx);
+        return u == null || u.length() == 0 ? resolvedUa(null) : u;
+    }
+
+    /** 重复统计按“实际生效 UA”算：空标识窗口跟随全局，也算进整窗去重，不能漏报 */
     private int uaDuplicateCount() {
         ensureUaSlots();
         int dup = 0;
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
-        for (int i = 0; i < winStore.uas.size(); i++) {
-            String u = winStore.uas.get(i);
+        for (int i = 0; i < winStore.urls.size(); i++) {
+            String u = effectiveUa(i);
             if (u == null || u.length() == 0) continue;
             if (!seen.add(u.toLowerCase())) dup++;
         }
         return dup;
     }
 
-    /** 给所有空标识/重复标识的窗口补一个唯一标识；锁定的窗口不动 */
-    private void dedupeAllUa() {
+    /**
+     * 4.16.0 全窗标识收口：空标识 / 与实际生效 UA 重复的窗口都补成独立标识。
+     * 锁定窗口只在“空标识”时补（空标识没有可锁定的值），有值的锁定窗口保持不动。
+     * reloadCurrent 为 true 时刷新当前窗口页面，让新 UA 立即生效。
+     */
+    private int fillUniqueUa(boolean reloadCurrent) {
         ensureUaSlots();
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
         int fixed = 0;
         for (int i = 0; i < winStore.urls.size(); i++) {
-            String u = winStore.uas.get(i);
-            boolean bad = u == null || u.length() == 0 || seen.contains(u.toLowerCase());
-            if (bad && !uaLocked(i)) {
+            String own = winStore.uas.get(i);
+            String u = own == null || own.length() == 0 ? resolvedUa(null) : own;
+            boolean empty = own == null || own.length() == 0;
+            boolean bad = empty || u == null || u.length() == 0 || seen.contains(u.toLowerCase());
+            if (bad && (!uaLocked(i) || empty)) {
                 String nu = nextUniqueUa();
                 winStore.uas.set(i, nu);
+                winStore.uaLocks.set(i, Boolean.FALSE);
                 fixed++;
                 WebView vw = i < winStore.webs.size() ? winStore.webs.get(i) : null;
                 if (vw != null) {
                     applyWinUa(i, vw);
-                    if (vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
+                    if (reloadCurrent && vw == web) { try { vw.reload(); } catch (Throwable ignored) { } }
                 }
                 u = nu;
             }
             if (u != null && u.length() > 0) seen.add(u.toLowerCase());
         }
+        return fixed;
+    }
+
+    /** 给所有空标识/重复标识的窗口补一个唯一标识 */
+    private void dedupeAllUa() {
+        int fixed = fillUniqueUa(true);
         Toast.makeText(this, fixed > 0 ? "已补齐 " + fixed + " 个窗口的独立标识" : "所有窗口标识都已经不重复",
                 Toast.LENGTH_SHORT).show();
         logMsg("（标识中心）补齐不重复：" + fixed + " 个");
@@ -14989,6 +15015,11 @@ public class MainActivity extends Activity {
     }
 
     private void uaCenterDialog() {
+        uaCenterDialog(0);
+    }
+
+    /** 4.16.0：标识中心按页展示，窗口再多也能逐窗换标识，不截断在前 40 个 */
+    private void uaCenterDialog(final int page) {
         ensureUaSlots();
         final Dialog dlg = new Dialog(this);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -15151,8 +15182,13 @@ public class MainActivity extends Activity {
         wh.setPadding(0, dp(12), 0, dp(4));
         body.addView(wh);
 
-        int shown = Math.min(winStore.urls.size(), 40);
-        for (int i = 0; i < shown; i++) {
+        int totalWin = winStore.urls.size();
+        int pageSize = 40;
+        int pages = Math.max(1, (totalWin + pageSize - 1) / pageSize);
+        final int pg = Math.max(0, Math.min(page, pages - 1));
+        int start = pg * pageSize;
+        int end = Math.min(totalWin, start + pageSize);
+        for (int i = start; i < end; i++) {
             final int idx = i;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -15195,20 +15231,41 @@ public class MainActivity extends Activity {
                     }
                     Toast.makeText(MainActivity.this, "第 " + (idx + 1) + " 窗已换成 " + cut(uaShortLabel(idx), 10), Toast.LENGTH_SHORT).show();
                     dlg.dismiss();
-                    uaCenterDialog();
+                    uaCenterDialog(pg);
                 }
             });
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
             rlp.bottomMargin = dp(4);
             body.addView(row, rlp);
         }
-        if (winStore.urls.size() > shown) {
-            TextView more = new TextView(this);
-            more.setText("另有 " + (winStore.urls.size() - shown) + " 个窗口，进多窗口列表逐个换");
-            more.setTextSize(10.5f);
-            more.setTextColor(0xFF7C8695);
-            more.setPadding(0, dp(2), 0, dp(4));
-            body.addView(more);
+        if (pages > 1) {
+            LinearLayout nav = new LinearLayout(this);
+            nav.setOrientation(LinearLayout.HORIZONTAL);
+            nav.setGravity(Gravity.CENTER_VERTICAL);
+            nav.setPadding(0, dp(6), 0, dp(2));
+            TextView prev = uaPill("上一页", false);
+            prev.setTextColor(pg > 0 ? 0xFFC9D3DF : 0xFF616B78);
+            prev.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (pg > 0) { dlg.dismiss(); uaCenterDialog(pg - 1); }
+                }
+            });
+            nav.addView(prev, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView info = new TextView(this);
+            info.setText("第 " + (pg + 1) + "/" + pages + " 页 · 共 " + totalWin + " 窗");
+            info.setTextSize(10.5f);
+            info.setTextColor(0xFF9CC0FF);
+            info.setGravity(Gravity.CENTER);
+            nav.addView(info, new LinearLayout.LayoutParams(0, -2, 1.5f));
+            TextView next = uaPill("下一页", false);
+            next.setTextColor(pg + 1 < pages ? 0xFFC9D3DF : 0xFF616B78);
+            next.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (pg + 1 < pages) { dlg.dismiss(); uaCenterDialog(pg + 1); }
+                }
+            });
+            nav.addView(next, new LinearLayout.LayoutParams(0, -2, 1f));
+            body.addView(nav);
         }
 
         card.addView(sv, new LinearLayout.LayoutParams(-1, ch - dp(112)));
