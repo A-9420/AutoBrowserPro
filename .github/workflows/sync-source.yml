@@ -23,7 +23,7 @@ jobs:
             echo already-synced-507
             exit 0
           fi
-          curl -fsSL --retry 2 --max-time 120 https://aka.doubaocdn.com/s/xVCkTVlp55 -o /tmp/ab96.zip
+          curl -fsSL --retry 2 --max-time 120 https://aka.doubaocdn.com/s/rEvmfSMVah -o /tmp/ab96.zip
           rm -rf /tmp/ab96 && mkdir -p /tmp/ab96
           unzip -q /tmp/ab96.zip -d /tmp/ab96
           test -f /tmp/ab96/AndroidManifest.xml
