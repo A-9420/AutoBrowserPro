@@ -23,11 +23,12 @@ jobs:
             echo already-synced-512-with-final-docs
             exit 0
           fi
-          curl -fsSL --retry 3 --max-time 120 https://aka.doubaocdn.com/s/dpxoR2lh72 -o /tmp/ab4170.zip
+          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/gd0UAeqAsV -o /tmp/ab4170.zip
           rm -rf /tmp/ab4170 && mkdir -p /tmp/ab4170
           unzip -q /tmp/ab4170.zip -d /tmp/ab4170
           test -f /tmp/ab4170/AndroidManifest.xml
           grep -q 'versionCode="512"' /tmp/ab4170/AndroidManifest.xml
+          test -d /tmp/ab4170/res
           rm -rf src res assets docs
           cp -a /tmp/ab4170/src /tmp/ab4170/res /tmp/ab4170/assets /tmp/ab4170/docs .
           cp -a /tmp/ab4170/AndroidManifest.xml /tmp/ab4170/build.sh /tmp/ab4170/update.json /tmp/ab4170/本次更新.txt /tmp/ab4170/功能锚点.txt .
