@@ -16,21 +16,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Sync 4.14.96 source from CDN
+      - name: Sync 4.15.0 source from CDN
         run: |
           set -e
-          if grep -q 'versionCode="507"' AndroidManifest.xml; then
-            echo already-synced-507
+          if grep -q 'versionCode="508"' AndroidManifest.xml; then
+            echo already-synced-508
             exit 0
           fi
-          curl -fsSL --retry 2 --max-time 120 https://aka.doubaocdn.com/s/rEvmfSMVah -o /tmp/ab96.zip
-          rm -rf /tmp/ab96 && mkdir -p /tmp/ab96
-          unzip -q /tmp/ab96.zip -d /tmp/ab96
-          test -f /tmp/ab96/AndroidManifest.xml
-          grep -q 'versionCode="507"' /tmp/ab96/AndroidManifest.xml
+          curl -fsSL --retry 2 --max-time 120 https://aka.doubaocdn.com/s/sKnkOBBxW9 -o /tmp/ab415.zip
+          rm -rf /tmp/ab415 && mkdir -p /tmp/ab415
+          unzip -q /tmp/ab415.zip -d /tmp/ab415
+          test -f /tmp/ab415/AndroidManifest.xml
+          grep -q 'versionCode="508"' /tmp/ab415/AndroidManifest.xml
           rm -rf src res assets docs
-          cp -a /tmp/ab96/src /tmp/ab96/res /tmp/ab96/assets /tmp/ab96/docs .
-          cp -a /tmp/ab96/AndroidManifest.xml /tmp/ab96/build.sh /tmp/ab96/update.json /tmp/ab96/本次更新.txt /tmp/ab96/功能锚点.txt .
+          cp -a /tmp/ab415/src /tmp/ab415/res /tmp/ab415/assets /tmp/ab415/docs .
+          cp -a /tmp/ab415/AndroidManifest.xml /tmp/ab415/build.sh /tmp/ab415/update.json /tmp/ab415/本次更新.txt /tmp/ab415/功能锚点.txt .
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
@@ -39,6 +39,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.14.96 (vc507) 全链路复检"
+            git commit -m "sync source 4.15.0 (vc508) 窗口结构收敛"
             git push
           fi
