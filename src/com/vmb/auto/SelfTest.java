@@ -452,6 +452,20 @@ public class SelfTest {
         }
         if (okSort) ok("排序后上下文仍指向原窗口");
         else no("排序后上下文仍指向原窗口", "wid 与窗口对不上");
+
+        /* 4.15.1：多个窗口同 URL（例如都停在首页）时，当前窗口不能再靠 URL 认；
+           必须靠 wid 找回，否则排序后会把当前窗切到另一个同 URL 的窗口。 */
+        WindowStore same = new WindowStore();
+        same.add("https://home/", "H1", "UA-1", false, false, new WinCookieJar(), false);
+        same.add("https://home/", "H2", "UA-2", false, false, new WinCookieJar(), false);
+        same.add("https://home/", "H3", "UA-3", false, false, new WinCookieJar(), false);
+        long current = same.widAt(1);
+        java.util.ArrayList<Integer> mix = new java.util.ArrayList<Integer>();
+        mix.add(Integer.valueOf(2)); mix.add(Integer.valueOf(0)); mix.add(Integer.valueOf(1));
+        same.sortByOrder(mix);
+        int restored = same.indexOfWid(current);
+        if (restored == 2 && "H2".equals(same.titles.get(restored))) ok("同URL多窗排序后当前窗仍按wid找回");
+        else no("同URL多窗排序后当前窗仍按wid找回", "index=" + restored + " titles=" + same.titles);
     }
 
     private static void checkSettings() {
