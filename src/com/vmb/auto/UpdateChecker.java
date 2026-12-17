@@ -99,10 +99,26 @@ public class UpdateChecker {
     /** 主地址 + 国内可用的镜像（GitHub raw 在国内经常超时） */
     private static String[] candidates(String addr) {
         java.util.LinkedHashSet<String> list = new java.util.LinkedHashSet<String>();
-        list.add(addr);
-        list.add(DEFAULT_URL);
-        addMirrors(list, addr);
-        addMirrors(list, DEFAULT_URL);
+        boolean raw = false;
+        try {
+            raw = "raw.githubusercontent.com".equals(new java.net.URI(addr).getHost());
+        } catch (Throwable ignored) { }
+        if (raw) {
+            /* raw 在国内经常 5 秒超时、还带 CDN 缓存。先走镜像，raw 留作兜底。 */
+            addMirrors(list, addr);
+            list.add(addr);
+        } else {
+            list.add(addr);
+            addMirrors(list, addr);
+        }
+        if (!list.contains(DEFAULT_URL)) {
+            boolean defaultRaw = false;
+            try {
+                defaultRaw = "raw.githubusercontent.com".equals(new java.net.URI(DEFAULT_URL).getHost());
+            } catch (Throwable ignored) { }
+            if (defaultRaw) addMirrors(list, DEFAULT_URL);
+            list.add(DEFAULT_URL);
+        }
         return list.toArray(new String[0]);
     }
 
@@ -227,18 +243,28 @@ public class UpdateChecker {
                 .show();
     }
 
-    private static void download(Context ctx, String apk, int vc) {
+    private static void download(final Context ctx, final String apk, final int vc) {
         try {
-            String sub = ctx.getSharedPreferences("ab_ui", 0).getString("download_subdir", "自动浏览器");
-            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(apk));
-            r.setTitle("自动浏览器 Pro 更新 vc" + vc);
-            r.setMimeType("application/vnd.android.package-archive");
-            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, sub + "/AutoBrowserPro-vc" + vc + ".apk");
-            ((DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+            if (apk == null || apk.trim().length() == 0) {
+                toast(ctx, "更新包地址为空：请到更新地址页检查 update.json 的 url");
+                return;
+            }
+            final String sub = ctx.getSharedPreferences("ab_ui", 0).getString("download_subdir", "自动浏览器");
+            DownloadCompat.enqueue(ctx, new DownloadCompat.RequestFactory() {
+                public DownloadManager.Request build() {
+                    DownloadManager.Request r = new DownloadManager.Request(Uri.parse(apk.trim()));
+                    r.setTitle("自动浏览器 Pro 更新 vc" + vc);
+                    r.setMimeType("application/vnd.android.package-archive");
+                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                            sub + "/AutoBrowserPro-vc" + vc + ".apk");
+                    return r;
+                }
+            });
             toast(ctx, "更新包开始下载，完成后在「下载目录」里点按安装");
         } catch (Throwable t) {
-            toast(ctx, "下载失败：" + t.getMessage());
+            String m = t.getMessage();
+            if (m == null || m.length() == 0) m = "系统下载服务拒绝了这次任务";
+            toast(ctx, "下载失败：" + m);
         }
     }
 
