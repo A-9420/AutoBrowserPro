@@ -51,21 +51,37 @@ public class WinCookieJar {
         return hosts.size();
     }
 
-    /** 取当前 URL 应该带的 Cookie 头；同时匹配父域，例如 .example.com 对 a.example.com 生效 */
+    /** 取当前 URL 应该带的 Cookie 头；精确域优先，再按父域从长到短补，不重复同名 Cookie */
     public synchronized String headerFor(String url) {
         String host = hostOf(url);
         if (host.length() == 0) return "";
+        java.util.ArrayList<String> keys = new java.util.ArrayList<String>(hosts.keySet());
+        java.util.Collections.sort(keys, new java.util.Comparator<String>() {
+            public int compare(String a, String b) {
+                String ba = a == null ? "" : (a.startsWith(".") ? a.substring(1) : a);
+                String bb = b == null ? "" : (b.startsWith(".") ? b.substring(1) : b);
+                if (ba.equals(host) && !bb.equals(host)) return -1;
+                if (bb.equals(host) && !ba.equals(host)) return 1;
+                if (ba.length() != bb.length()) return bb.length() - ba.length();
+                return ba.compareTo(bb);
+            }
+        });
         StringBuilder sb = new StringBuilder();
-        String exact = hosts.get(host);
-        if (exact != null && exact.length() > 0) sb.append(exact);
-        for (String key : hosts.keySet()) {
-            if (key == null || key.length() == 0 || key.equals(host)) continue;
+        java.util.HashSet<String> names = new java.util.HashSet<String>();
+        for (String key : keys) {
+            if (key == null || key.length() == 0) continue;
             String base = key.startsWith(".") ? key.substring(1) : key;
-            if (host.equals(base) || host.endsWith("." + base)) {
-                String v = hosts.get(key);
-                if (v == null || v.length() == 0) continue;
+            if (!host.equals(base) && !host.endsWith("." + base)) continue;
+            String v = hosts.get(key);
+            if (v == null || v.length() == 0) continue;
+            for (String one : v.split(";")) {
+                String t = one.trim();
+                if (t.length() == 0) continue;
+                int eq = t.indexOf('=');
+                String name = eq > 0 ? t.substring(0, eq).trim() : t;
+                if (name.length() == 0 || !names.add(name)) continue;
                 if (sb.length() > 0) sb.append("; ");
-                sb.append(v);
+                sb.append(t);
             }
         }
         return sb.toString();

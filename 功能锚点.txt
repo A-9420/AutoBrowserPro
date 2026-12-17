@@ -1,0 +1,7 @@
+assets/proxy_sources.txt	https://raw.githubusercontent.com/TheSpeedX
+src/com/vmb/auto/ProxyPool.java	public static void testList(final Context ctx, final ArrayList<String> entries
+src/com/vmb/auto/MainActivity.java	private LinearLayout buildCardRow(int index, String text)
+src/com/vmb/auto/MainActivity.java	private void styleCardList(ListView lv)
+src/com/vmb/auto/MainActivity.java	private class CardAdapter extends ArrayAdapter<String>
+src/com/vmb/auto/MainActivity.java	final CardAdapter nodeAdapter
+src/com/vmb/auto/MainActivity.java	pill("一键检测可用", new Runnable() {
