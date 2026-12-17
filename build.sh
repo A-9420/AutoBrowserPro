@@ -8,7 +8,7 @@ BT="$TC/build-tools"
 AJ="$TC/platform/android.jar"
 JDK="$TC/jdk17/bin"
 KS="$TC/debug.keystore"
-OUT="build/AutoBrowserPro-4.14.96.apk"
+OUT="build/AutoBrowserPro-4.15.0.apk"
 
 rm -rf build/res build/gen build/classes build/dex build/base.apk build/aligned.apk
 mkdir -p build/res build/gen build/classes build/dex

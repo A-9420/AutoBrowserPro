@@ -43,14 +43,12 @@ public class OcrDddd {
         return inst;
     }
 
-    private boolean loaded;
 
     public String getLastError() {
         return lastErr;
     }
 
     private void load(Context ctx) {
-        loaded = true;
         try {
             charset = readCharset(ctx);
             if (charset == null || charset.length < 100) throw new RuntimeException("字符表没读到");

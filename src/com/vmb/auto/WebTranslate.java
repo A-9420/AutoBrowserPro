@@ -32,21 +32,17 @@ public class WebTranslate {
     private static String ig = null;
     private static String key = null;
     private static String token = null;
-    private static long expireAt = 0;
 
     private static Context appCtx = null;
     private static SharedPreferences sp = null;
     private static int spCount = 0;
-    private static boolean spLoaded = false;
 
     /* ------- 本地站点翻译包：按域名落盘的 <md5>\t<中文> ------- */
-    private static String curHost = null;
     private static java.io.File packFile = null;
     private static final Map<String, String> pack = new LinkedHashMap<String, String>(4096, 0.75f, true) {
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) { return size() > 8000; }
     };
     private static final java.util.ArrayList<String> packBuf = new java.util.ArrayList<String>();
-    private static int packDirty = 0;
 
     private static final Map<String, String> cache = new LinkedHashMap<String, String>(800, 0.75f, true) {
         protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
@@ -62,7 +58,6 @@ public class WebTranslate {
             ig = sp.getString("ig", null);
             key = sp.getString("tk", null);
             token = sp.getString("to", null);
-            expireAt = sp.getLong("ex", 0);
             if (spCount > 1200) { sp.edit().clear().putInt("n", 0).apply(); spCount = 0; }
             trimPackDir(12L * 1024 * 1024);
         } catch (Throwable ignored) { }
@@ -73,7 +68,6 @@ public class WebTranslate {
         flushPack();
         pack.clear();
         packFile = null;
-        curHost = host;
         if (host == null || host.length() == 0) return;
         try {
             java.io.File dir = new java.io.File(appCtx.getFilesDir(), "trpack");

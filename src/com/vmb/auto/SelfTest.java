@@ -1,6 +1,5 @@
 package com.vmb.auto;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.HashSet;
@@ -45,6 +44,9 @@ public class SelfTest {
 
         section("设置键位完整性");
         checkSettings();
+
+        section("窗口结构一致性");
+        checkWindowStore();
 
         long ms = System.currentTimeMillis() - t0;
         StringBuilder head = new StringBuilder();
@@ -360,6 +362,9 @@ public class SelfTest {
         else no("窗口标识池数量", "只有 " + size + " 个，低于基线 180");
         if (dup == 0) ok("窗口标识池无重复");
         else no("窗口标识池无重复", "有 " + dup + " 个重复 UA");
+        int allDup = MainActivity.allUaDuplicateCount();
+        if (allDup == 0) ok("全表标识无重复别名");
+        else no("全表标识无重复别名", "整张表还有 " + allDup + " 条完全相同的 UA");
     }
 
     private static void checkListCodec() {
@@ -376,6 +381,77 @@ public class SelfTest {
         } else {
             no("字段净化保留网址与三列结构", two.size() == 0 ? "空" : two.get(0)[0] + " / " + two.get(0)[1]);
         }
+    }
+
+
+    /** 4.15.0：窗口结构只走 WindowStore；wid 必须跟窗口走，不能跟下标走 */
+    private static void checkWindowStore() {
+        WindowStore st = new WindowStore();
+        st.add("https://a.example/1", "A", "UA-A", false, false, new WinCookieJar(), false);
+        st.add("https://b.example/2", "B", "UA-B", true, true, new WinCookieJar(), true);
+        st.add("https://c.example/3", "C", "UA-C", false, false, new WinCookieJar(), false);
+        if (st.inconsistency().length() == 0) ok("新增三窗后 8 组字段长度一致");
+        else no("新增三窗后 8 组字段长度一致", st.inconsistency());
+
+        long wa = st.widAt(0), wb = st.widAt(1), wc = st.widAt(2);
+        if (wa > 0 && wb > 0 && wc > 0 && wa != wb && wb != wc && wa != wc) ok("三个窗口 wid 唯一");
+        else no("三个窗口 wid 唯一", wa + " / " + wb + " / " + wc);
+
+        java.util.ArrayList<Integer> ord = new java.util.ArrayList<Integer>();
+        ord.add(Integer.valueOf(2)); ord.add(Integer.valueOf(1)); ord.add(Integer.valueOf(0));
+        st.sortByOrder(ord);
+        if ("https://c.example/3".equals(st.urls.get(0)) && st.widAt(0) == wc
+                && "https://b.example/2".equals(st.urls.get(1)) && st.widAt(1) == wb
+                && "https://a.example/1".equals(st.urls.get(2)) && st.widAt(2) == wa) {
+            ok("排序后 wid 跟窗口走");
+        } else {
+            no("排序后 wid 跟窗口走", st.urls.toString());
+        }
+
+        long removed = st.removeAt(1);
+        if (removed == wb && st.size() == 2 && st.indexOfWid(wb) < 0
+                && st.widAt(0) == wc && st.widAt(1) == wa) ok("删除中间窗后其余 wid 不变");
+        else no("删除中间窗后其余 wid 不变", "removed=" + removed + " size=" + st.size());
+
+        st.keepOnly(1);
+        if (st.size() == 1 && "https://a.example/1".equals(st.urls.get(0)) && st.widAt(0) == wa
+                && st.inconsistency().length() == 0) ok("只保留当前窗后字段与 wid 完整");
+        else no("只保留当前窗后字段与 wid 完整", st.inconsistency());
+
+        st.ensure();
+        if (st.inconsistency().length() == 0 && st.wids.size() == 1) ok("ensure 不会制造额外槽位");
+        else no("ensure 不会制造额外槽位", st.inconsistency());
+
+        /* 复现旧 bug 的核心：关中间窗/排序后，运行上下文还能不能找到原窗口 */
+        WindowStore life = new WindowStore();
+        life.add("https://a/", "A", "", false, false, new WinCookieJar(), false);
+        life.add("https://b/", "B", "", false, false, new WinCookieJar(), false);
+        life.add("https://c/", "C", "", false, false, new WinCookieJar(), false);
+        long la = life.widAt(0), lb = life.widAt(1), lc = life.widAt(2);
+        java.util.LinkedHashMap<Long, String> ctx = new java.util.LinkedHashMap<Long, String>();
+        ctx.put(Long.valueOf(la), "https://a/");
+        ctx.put(Long.valueOf(lb), "https://b/");
+        ctx.put(Long.valueOf(lc), "https://c/");
+        long gone = life.removeAt(1);
+        ctx.remove(Long.valueOf(gone));
+        boolean okLife = true;
+        for (java.util.Map.Entry<Long, String> e : ctx.entrySet()) {
+            int at = life.indexOfWid(e.getKey().longValue());
+            if (at < 0 || !e.getValue().equals(life.urls.get(at))) okLife = false;
+        }
+        if (okLife) ok("关中间窗后上下文仍指向原窗口");
+        else no("关中间窗后上下文仍指向原窗口", "wid 与窗口对不上");
+
+        java.util.ArrayList<Integer> rev = new java.util.ArrayList<Integer>();
+        rev.add(Integer.valueOf(1)); rev.add(Integer.valueOf(0));
+        life.sortByOrder(rev);
+        boolean okSort = true;
+        for (java.util.Map.Entry<Long, String> e : ctx.entrySet()) {
+            int at = life.indexOfWid(e.getKey().longValue());
+            if (at < 0 || !e.getValue().equals(life.urls.get(at))) okSort = false;
+        }
+        if (okSort) ok("排序后上下文仍指向原窗口");
+        else no("排序后上下文仍指向原窗口", "wid 与窗口对不上");
     }
 
     private static void checkSettings() {
