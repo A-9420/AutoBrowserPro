@@ -23,7 +23,7 @@ jobs:
             echo already-synced-511
             exit 0
           fi
-          curl -fsSL --retry 3 --max-time 120 https://aka.doubaocdn.com/s/JXdAbKxAyT -o /tmp/ab4160.zip
+          curl -fsSL --retry 3 --max-time 120 https://aka.doubaocdn.com/s/nMT42p2rum -o /tmp/ab4160.zip
           rm -rf /tmp/ab4160 && mkdir -p /tmp/ab4160
           unzip -q /tmp/ab4160.zip -d /tmp/ab4160
           test -f /tmp/ab4160/AndroidManifest.xml
@@ -39,6 +39,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.16.0 (vc511) 全窗标识收口"
+            git commit -m "sync source 4.16.0 final docs"
             git push
           fi
