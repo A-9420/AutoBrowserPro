@@ -36,6 +36,7 @@ public class ScriptStore {
     public static final String T_CONTROL = "control";
     public static final String T_RESET_LIMIT = "reset_limit";
     public static final String T_JS = "js";
+    /** 等待页面出现指定文字：Js 里本来就有执行分支，4.14.92 补回类型表，不再是“未识别” */
     public static final String T_WAIT_TEXT = "wait_text";
     public static final String T_RAND_SLEEP = "rand_sleep";
     public static final String T_CLOSE_WIN = "close_win";
@@ -49,7 +50,7 @@ public class ScriptStore {
             T_LOGIC_TEXT, T_LOGIC_TIME, T_LOGIC_NUM, T_CAPTCHA, T_COMPARE_NUM, T_TEXT_REPLACE,
             T_PAUSE, T_STOP, T_NEW_WINDOW, T_SLEEP, T_BACK, T_FORWARD, T_CLICK_IMAGE,
             T_SCRIPT_INFO, T_NOTICE, T_CONTROL, T_RESET_LIMIT,
-            T_JS, T_RAND_SLEEP, T_CLOSE_WIN, T_CLIP, T_BASE
+            T_JS, T_RAND_SLEEP, T_CLOSE_WIN, T_CLIP, T_BASE, T_WAIT_TEXT
     };
 
     public static final String[] TYPE_LABELS = {
@@ -57,7 +58,7 @@ public class ScriptStore {
             "逻辑脚本-出现文字", "逻辑脚本-时间对比", "逻辑脚本-数值对比", "验证码图片识别", "数值对比",
             "网页文字替换", "脚本暂停", "脚本停止", "新建窗口并执行脚本", "延时脚本", "网页后退",
             "网页前进", "点击图片", "脚本说明", "通知栏提醒", "控制脚本开关", "重置限制次数",
-            "执行JavaScript", "随机延时", "关闭当前窗口", "复制文字到剪贴板", "设置全局变量"
+            "执行JavaScript", "随机延时", "关闭当前窗口", "复制文字到剪贴板", "设置全局变量", "等待文字出现"
     };
 
     private static final String[] INFOS = {
@@ -89,7 +90,8 @@ public class ScriptStore {
             "*在设定的最短/最长毫秒之间随机等一会儿",
             "*关掉当前这个窗口，切到剩下的窗口",
             "*把一段文字放进系统剪贴板",
-            "*在脚本中途写入全局变量，参数每行「名字=值」，后续步骤用 {{名字}} 或 ${名字} 引用"
+            "*在脚本中途写入全局变量，参数每行「名字=值」，后续步骤用 {{名字}} 或 ${名字} 引用",
+            "*等页面上出现指定文字后再继续，最多等 20 秒"
     };
 
     public static String infoOf(String type) {
@@ -127,6 +129,10 @@ public class ScriptStore {
         if (t.length() == 0) return "";
         for (int i = 0; i < TYPES.length; i++) if (TYPES[i].equalsIgnoreCase(t)) return TYPES[i];
         for (int i = 0; i < TYPE_LABELS.length; i++) if (TYPE_LABELS[i].equals(t)) return TYPES[i];
+        /* 原版 strings.xml 里真实存在、但与本版显示名不同的类型名 */
+        if (t.equals("执行JSP脚本")) return T_JS;
+        if (t.equals("次数重置")) return T_RESET_LIMIT;
+        if (t.equals("逻辑脚本-固定时间")) return T_LOGIC_TIME;
         String a = aliasOf(t.toLowerCase());
         if (a != null) return a;
         String uniq = null;
@@ -168,7 +174,7 @@ public class ScriptStore {
         if (l.equals("logic_time")) return T_LOGIC_TIME;
         if (l.equals("logic_num")) return T_LOGIC_NUM;
         if (l.equals("compare_num")) return T_COMPARE_NUM;
-        if (l.equals("wait_text")) return T_WAIT_TEXT;
+        if (l.equals("wait_text") || l.equals("等待文字出现")) return T_WAIT_TEXT;
         /* 原版 3.4.1 资源里的类型名是 type_xxx，导入它导出的脚本时直接认 */
         if (l.equals("type_click")) return T_CLICK_TEXT;
         if (l.equals("type_submit")) return T_SUBMIT;
@@ -200,6 +206,33 @@ public class ScriptStore {
         return null;
     }
 
+    /** 只在目标字段为空时写入，绝不覆盖已有值；重复归一必须幂等 */
+    private static void putIfEmpty(JSONObject s, String key, String v) {
+        try {
+            if (v == null) return;
+            String t = v.trim();
+            if (t.length() == 0) return;
+            if (s.optString(key, "").trim().length() == 0) s.put(key, t);
+        } catch (Exception ignored) { }
+    }
+
+    /** 依次取第一个非空字段，兼容原版中文名、本版字段名与旧别名 */
+    private static String firstOf(JSONObject s, String... keys) {
+        if (keys == null) return "";
+        for (int i = 0; i < keys.length; i++) {
+            String v = s.optString(keys[i], "");
+            if (v != null && v.trim().length() > 0) return v.trim();
+        }
+        return "";
+    }
+
+    private static boolean truthy(String v) {
+        if (v == null) return false;
+        String t = v.trim().toLowerCase();
+        return t.equals("1") || t.equals("true") || t.equals("是") || t.equals("开")
+                || t.equals("启用") || t.equals("勾选") || t.equals("yes");
+    }
+
     /** 把外来脚本步骤补齐成 App 认的字段结构 */
     public static void normalizeStep(JSONObject s) {
         try {
@@ -217,6 +250,7 @@ public class ScriptStore {
                 if (alt.length() == 0) alt = s.optString("点击文字", "");
                 if (alt.length() == 0) alt = s.optString("输入内容", "");
                 if (alt.length() == 0) alt = s.optString("网址", "");
+                if (alt.length() == 0) alt = s.optString("等待文字", "");
                 if (alt.length() > 0) s.put("param", alt);
             }
             if (!s.has("index") || s.optInt("index", 0) == 0) {
@@ -230,7 +264,8 @@ public class ScriptStore {
             /* 原版 3.4.1 的字段名是 click_only_text_equal，导入老脚本必须认 */
             String ce = s.optString("click_only_text_equal", "").trim().toLowerCase();
             if (ce.equals("1") || ce.equals("true") || ce.equals("是") || ce.equals("完全匹配")) ex = true;
-            if (!ex) ex = s.optBoolean("是否精确", s.optBoolean("精确匹配", false));
+            /* 4.14.92：optBoolean 认不了「是」，这里按真值表解析，别把原版的完全匹配吞成 false */
+            if (!ex) ex = truthy(firstOf(s, "是否精确", "精确匹配"));
             s.put("exact", ex);
             /* 关键：编辑器里点的是 text_clicked，执行引擎读 param。
                外部 .zds 只有 text_clicked 时 param 为空，JS 收到空文字会退化成“点页面第一个可点元素”，
@@ -259,6 +294,69 @@ public class ScriptStore {
                 }
             }
             String ty = s.optString("type");
+            /* 4.14.92：原版中文 JSON 的字段名与执行引擎字段并不一一对应。
+               4.14.91 只补了公共字段，逻辑、验证码、控制开关、新建窗口这些类型
+               导入后类型认出来了、参数却还是空的。这里按类型补齐，全部“有值才写”。 */
+            if (T_LOGIC_TEXT.equals(ty)) {
+                putIfEmpty(s, "text_appear", firstOf(s, "出现文字", "等待文字", "text_appear", "param", "wait"));
+                putIfEmpty(s, "run_true", firstOf(s, "出现后执行", "正确则执行", "判断正确则执行", "run_true"));
+                putIfEmpty(s, "run_false", firstOf(s, "未出现后执行", "失败则执行", "判断失败则执行", "run_false"));
+            }
+            if (T_LOGIC_TIME.equals(ty)) {
+                putIfEmpty(s, "set_time", firstOf(s, "设定时间", "set_time", "param"));
+                putIfEmpty(s, "run_true", firstOf(s, "到时间后执行", "时间之后则执行", "after_time", "run_true"));
+                putIfEmpty(s, "run_false", firstOf(s, "未到时间后执行", "时间之前则执行", "before_time", "run_false"));
+            }
+            if (T_LOGIC_NUM.equals(ty) || T_COMPARE_NUM.equals(ty)) {
+                putIfEmpty(s, "compare_num_judge", firstOf(s, "数值判断", "判断", "compare_num_judge", "judge"));
+                putIfEmpty(s, "text_behind", firstOf(s, "前置文", "前置文字", "text_behind", "before"));
+                putIfEmpty(s, "text_before", firstOf(s, "后置文", "后置文字", "text_before", "after"));
+            }
+            if (T_LOGIC_NUM.equals(ty)) {
+                putIfEmpty(s, "run_true", firstOf(s, "成立则执行", "正确则执行", "run_true"));
+                putIfEmpty(s, "run_false", firstOf(s, "不成立则执行", "失败则执行", "run_false"));
+            }
+            if (T_COMPARE_NUM.equals(ty)) {
+                putIfEmpty(s, "text_clicked", firstOf(s, "点击文字", "text_clicked", "param"));
+            }
+            if (T_CAPTCHA.equals(ty)) {
+                putIfEmpty(s, "appear_num", firstOf(s, "多个筛选", "appear_num"));
+                putIfEmpty(s, "appear_num_input", firstOf(s, "输入框多个筛选", "appear_num_input"));
+                putIfEmpty(s, "text_behind", firstOf(s, "前置文", "前置文字", "text_behind"));
+                putIfEmpty(s, "text_before", firstOf(s, "后置文", "后置文字", "text_before"));
+                putIfEmpty(s, "in_behind", firstOf(s, "输入框之前", "in_behind"));
+                putIfEmpty(s, "in_before", firstOf(s, "输入框之后", "in_before"));
+            }
+            if (T_CONTROL.equals(ty)) {
+                putIfEmpty(s, "script_sn", firstOf(s, "脚本序号", "script_sn", "param"));
+                String fix = firstOf(s, "更改为", "fix_to");
+                if (fix.length() > 0 && s.optString("fix_to", "").length() == 0) {
+                    if (fix.equals("1") || fix.equals("开") || fix.equals("启用") || fix.equalsIgnoreCase("true")) fix = "开";
+                    else if (fix.equals("0") || fix.equals("关") || fix.equals("禁用") || fix.equalsIgnoreCase("false")) fix = "关";
+                    s.put("fix_to", fix);
+                }
+            }
+            if (T_NEW_WINDOW.equals(ty)) {
+                putIfEmpty(s, "bund_script", firstOf(s, "绑定脚本", "bund_script"));
+                putIfEmpty(s, "window_ua", firstOf(s, "窗口UA标识", "window_ua"));
+                putIfEmpty(s, "window_proxy", firstOf(s, "窗口代理", "window_proxy", "set_window_proxy"));
+                String rn = firstOf(s, "绑定后立即执行", "run_now");
+                if (rn.length() > 0 && !s.has("run_now")) s.put("run_now", truthy(rn));
+            }
+            if (T_PAUSE.equals(ty)) {
+                String fn = firstOf(s, "执行完成提醒", "finish_notice");
+                if (fn.length() > 0 && !s.has("finish_notice")) s.put("finish_notice", truthy(fn));
+            }
+            if (T_NOTICE.equals(ty)) {
+                putIfEmpty(s, "content", firstOf(s, "提醒内容", "内容", "context", "content", "param"));
+            }
+            if (T_SCRIPT_INFO.equals(ty)) {
+                putIfEmpty(s, "info", firstOf(s, "脚本说明", "说明", "info", "param"));
+            }
+            if (T_TEXT_REPLACE.equals(ty)) {
+                putIfEmpty(s, "old_text", firstOf(s, "原文字", "old_text", "param"));
+                putIfEmpty(s, "change_to", firstOf(s, "替换为", "新文字", "change_to"));
+            }
             if (T_GOTO.equals(ty) && s.optString("param", "").length() == 0) {
                 s.put("param", s.optString("网址", s.optString("进入网址", "")));
             }
@@ -312,6 +410,30 @@ public class ScriptStore {
             if (s.optString("wait", "").length() == 0) {
                 String w = s.optString("出现文字", s.optString("等待文字", ""));
                 if (w.length() > 0) s.put("wait", w);
+            }
+            /* 4.14.92：编辑器字段与执行字段双向补齐。
+               只在导入后补 param，不补 text_clicked，用户点开这一步再保存，
+               validate 就会拿空的 text_clicked 反向覆盖 param，导入的结果又丢了。 */
+            String mirror = s.optString("type");
+            if (T_CLICK_TEXT.equals(mirror) || T_COMPARE_NUM.equals(mirror)) {
+                putIfEmpty(s, "text_clicked", firstOf(s, "text_clicked", "param"));
+            }
+            if (T_SUBMIT.equals(mirror)) {
+                putIfEmpty(s, "inputlist", firstOf(s, "inputlist", "param"));
+                putIfEmpty(s, "but_str", firstOf(s, "but_str", "btn", "按钮文字"));
+                if (s.optInt("index", 0) == 0) {
+                    int si = s.optInt("输入框多个筛选", 0);
+                    if (si != 0) s.put("index", si);
+                }
+            }
+            if (T_GOTO.equals(mirror)) putIfEmpty(s, "enter_site", firstOf(s, "enter_site", "param"));
+            if (T_CLICK_IMAGE.equals(mirror) || T_CAPTCHA.equals(mirror)) {
+                if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
+                if (s.optInt("appear_num", 0) == 0 && s.optInt("index", 0) != 0) s.put("appear_num", s.optInt("index", 0));
+            }
+            if (T_NEW_WINDOW.equals(mirror)) {
+                putIfEmpty(s, "enter_site", firstOf(s, "enter_site", "网址", "param"));
+                putIfEmpty(s, "bund_script", firstOf(s, "bund_script", "绑定脚本"));
             }
             if (!s.has("level")) s.put("level", 1);
             int rep = s.optInt("repeat", 0);
@@ -511,7 +633,7 @@ public class ScriptStore {
                 String btn = s.optString("but_str", s.optString("btn", ""));
                 if (btn.length() > 0) o.put("按钮文字", btn);
             } else if (T_GOTO.equals(type)) {
-                o.put("网址", s.optString("param", ""));
+                o.put("网址", s.optString("enter_site", s.optString("param", "")));
             } else if (T_SLEEP.equals(type)) {
                 int ms = dly > 0 ? dly : 0;
                 if (ms == 0) {
@@ -521,6 +643,13 @@ public class ScriptStore {
             } else if (T_NEW_WINDOW.equals(type)) {
                 o.put("网址", s.optString("enter_site", s.optString("param", "")));
                 o.put("窗口名称", s.optString("window_name", ""));
+                String bs = s.optString("bund_script", "");
+                if (bs.length() > 0) o.put("绑定脚本", bs);
+                if (s.has("run_now")) o.put("绑定后立即执行", s.optBoolean("run_now", true));
+                String px = s.optString("window_proxy", "");
+                if (px.length() > 0) o.put("窗口代理", px);
+                String ua = s.optString("window_ua", "");
+                if (ua.length() > 0) o.put("窗口UA标识", ua);
             } else if (T_RUN_LOCAL.equals(type) || T_CHANGE_SCRIPT.equals(type)) {
                 o.put("脚本名称", s.optString("script_name", s.optString("param", "")));
             } else if (T_RUN_PLUGIN.equals(type)) {
@@ -533,7 +662,45 @@ public class ScriptStore {
                 o.put("说明", s.optString("info", s.optString("param", "")));
             } else if (T_TEXT_REPLACE.equals(type)) {
                 o.put("原文字", s.optString("old_text", ""));
-                o.put("新文字", s.optString("change_to", ""));
+                o.put("替换为", s.optString("change_to", ""));
+            } else if (T_LOGIC_TEXT.equals(type)) {
+                o.put("出现文字", s.optString("text_appear", s.optString("param", "")));
+                String tr = s.optString("run_true", "");
+                String fa = s.optString("run_false", "");
+                if (tr.length() > 0) o.put("出现后执行", tr);
+                if (fa.length() > 0) o.put("未出现后执行", fa);
+            } else if (T_LOGIC_TIME.equals(type)) {
+                o.put("设定时间", s.optString("set_time", s.optString("param", "")));
+                String tr = s.optString("run_true", "");
+                String fa = s.optString("run_false", "");
+                if (tr.length() > 0) o.put("到时间后执行", tr);
+                if (fa.length() > 0) o.put("未到时间后执行", fa);
+            } else if (T_LOGIC_NUM.equals(type)) {
+                o.put("数值判断", s.optString("compare_num_judge", ""));
+                String tr = s.optString("run_true", "");
+                String fa = s.optString("run_false", "");
+                if (tr.length() > 0) o.put("成立则执行", tr);
+                if (fa.length() > 0) o.put("不成立则执行", fa);
+            } else if (T_COMPARE_NUM.equals(type)) {
+                o.put("数值判断", s.optString("compare_num_judge", ""));
+                o.put("点击文字", s.optString("text_clicked", s.optString("param", "")));
+            } else if (T_CAPTCHA.equals(type)) {
+                int ai = s.optInt("appear_num", 0);
+                if (ai != 0) o.put("多个筛选", ai);
+                int aii = s.optInt("appear_num_input", 0);
+                if (aii != 0) o.put("输入框多个筛选", aii);
+                String ib = s.optString("in_behind", "");
+                String ia = s.optString("in_before", "");
+                if (ib.length() > 0) o.put("输入框之前", ib);
+                if (ia.length() > 0) o.put("输入框之后", ia);
+            } else if (T_PAUSE.equals(type)) {
+                if (s.optBoolean("finish_notice", false)) o.put("执行完成提醒", true);
+            } else if (T_CONTROL.equals(type)) {
+                o.put("脚本序号", s.optString("script_sn", s.optString("param", "")));
+                String fix = s.optString("fix_to", "");
+                if (fix.length() > 0) o.put("更改为", fix);
+            } else if (T_WAIT_TEXT.equals(type)) {
+                o.put("等待文字", s.optString("param", ""));
             } else if (T_RAND_SLEEP.equals(type)) {
                 o.put("最短", s.optInt("min_ms", 500));
                 o.put("最长", s.optInt("max_ms", 3000));

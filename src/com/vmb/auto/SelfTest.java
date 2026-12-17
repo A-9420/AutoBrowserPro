@@ -1,0 +1,293 @@
+package com.vmb.auto;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashSet;
+
+/**
+ * 4.14.92 脚本兼容自检：不联网、不执行网页动作，只把“导入 → 归一 → 导出 → 再导入”跑一遍。
+ * 目的是在真机上直接看见哪一类原版脚本还会丢字段，而不是靠人一条条点。
+ */
+public class SelfTest {
+
+    private static int pass, fail, skip;
+    private static final StringBuilder LOG = new StringBuilder();
+
+    public static String runReport() {
+        pass = fail = skip = 0;
+        LOG.setLength(0);
+        long t0 = System.currentTimeMillis();
+
+        section("类型表完整性");
+        checkTypeTable();
+
+        section("原版类型名兼容");
+        checkOriginalLabels();
+
+        section("原版中文 JSON 导入");
+        checkChineseSteps();
+
+        section("导出后再导入（字段不丢）");
+        checkRoundTrip();
+
+        section("安全打包三路径");
+        checkPack();
+
+        section("全局变量替换");
+        checkVars();
+
+        long ms = System.currentTimeMillis() - t0;
+        StringBuilder head = new StringBuilder();
+        head.append("自动浏览器 Pro 脚本兼容自检\n");
+        head.append("通过 ").append(pass).append(" · 失败 ").append(fail)
+                .append(" · 跳过 ").append(skip).append(" · 用时 ").append(ms).append(" ms\n");
+        head.append(fail == 0 ? "结论：ALL PASS\n" : "结论：有 " + fail + " 项失败，下面标 FAIL 的就是要修的地方\n");
+        head.append("--------------------------------\n");
+        return head.append(LOG).toString();
+    }
+
+    public static int failCount() { return fail; }
+
+    private static void section(String name) {
+        LOG.append("\n[").append(name).append("]\n");
+    }
+
+    private static void ok(String name) { pass++; LOG.append("PASS  ").append(name).append('\n'); }
+
+    private static void no(String name, String why) {
+        fail++;
+        LOG.append("FAIL  ").append(name);
+        if (why != null && why.length() > 0) LOG.append("  → ").append(why);
+        LOG.append('\n');
+    }
+
+    private static void sk(String name, String why) {
+        skip++;
+        LOG.append("SKIP  ").append(name);
+        if (why != null && why.length() > 0) LOG.append("  → ").append(why);
+        LOG.append('\n');
+    }
+
+    private static void checkTypeTable() {
+        HashSet<String> types = new HashSet<String>();
+        HashSet<String> labels = new HashSet<String>();
+        for (int i = 0; i < ScriptStore.TYPES.length; i++) {
+            String t = ScriptStore.TYPES[i];
+            if (!types.add(t)) no("类型 key 唯一：" + t, "重复定义");
+            String lb = ScriptStore.labelOf(t);
+            if (lb.startsWith("未识别")) no("类型有显示名：" + t, lb);
+            if (!labels.add(lb)) no("类型显示名唯一：" + lb, "两个类型同名");
+            if (ScriptStore.infoOf(t).length() == 0) no("类型有说明：" + t, "infoOf 为空");
+        }
+        ok("共 " + ScriptStore.TYPES.length + " 类，key / 显示名 / 说明均齐全且唯一");
+    }
+
+    private static void checkOriginalLabels() {
+        String[][] cases = {
+                { "点击文字", ScriptStore.T_CLICK_TEXT },
+                { "输入框提交", ScriptStore.T_SUBMIT },
+                { "刷新网页", ScriptStore.T_RELOAD },
+                { "进入网址", ScriptStore.T_GOTO },
+                { "执行本地脚本集", ScriptStore.T_RUN_LOCAL },
+                { "脚本替换", ScriptStore.T_CHANGE_SCRIPT },
+                { "执行插件", ScriptStore.T_RUN_PLUGIN },
+                { "逻辑脚本-出现文字", ScriptStore.T_LOGIC_TEXT },
+                { "逻辑脚本-时间对比", ScriptStore.T_LOGIC_TIME },
+                { "逻辑脚本-固定时间", ScriptStore.T_LOGIC_TIME },
+                { "逻辑脚本-数值对比", ScriptStore.T_LOGIC_NUM },
+                { "验证码图片识别", ScriptStore.T_CAPTCHA },
+                { "数值对比", ScriptStore.T_COMPARE_NUM },
+                { "网页文字替换", ScriptStore.T_TEXT_REPLACE },
+                { "脚本暂停", ScriptStore.T_PAUSE },
+                { "脚本停止", ScriptStore.T_STOP },
+                { "新建窗口并执行脚本", ScriptStore.T_NEW_WINDOW },
+                { "延时脚本", ScriptStore.T_SLEEP },
+                { "网页后退", ScriptStore.T_BACK },
+                { "网页前进", ScriptStore.T_FORWARD },
+                { "点击图片", ScriptStore.T_CLICK_IMAGE },
+                { "脚本说明", ScriptStore.T_SCRIPT_INFO },
+                { "通知栏提醒", ScriptStore.T_NOTICE },
+                { "控制脚本开关", ScriptStore.T_CONTROL },
+                { "重置限制次数", ScriptStore.T_RESET_LIMIT },
+                { "次数重置", ScriptStore.T_RESET_LIMIT },
+                { "执行JSP脚本", ScriptStore.T_JS },
+                { "全局变量", ScriptStore.T_BASE }
+        };
+        int good = 0;
+        for (int i = 0; i < cases.length; i++) {
+            String got = ScriptStore.normalizeType(cases[i][0]);
+            if (cases[i][1].equals(got)) good++;
+            else no("原版类型名：" + cases[i][0], "期望 " + cases[i][1] + "，实际 " + got);
+        }
+        if (good == cases.length) ok("原版 " + cases.length + " 个中文类型名全部认对");
+        sk("加密脚本 / 网页源码替换", "原版 dex 被加固，缺真实字段样本，本版不猜测实现");
+    }
+
+    private static class Case {
+        String name;
+        JSONObject step = new JSONObject();
+        String type;
+        String key;
+        String value;
+
+        Case(String name, String type, String key, String value, String... kv) {
+            this.name = name;
+            this.type = type;
+            this.key = key;
+            this.value = value;
+            try {
+                step.put("脚本类型", name);
+                for (int i = 0; i + 1 < kv.length; i += 2) step.put(kv[i], kv[i + 1]);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private static Case[] cases() {
+        return new Case[] {
+                new Case("点击文字", ScriptStore.T_CLICK_TEXT, "text_clicked", "立即领取",
+                        "点击文字", "立即领取", "是否精确", "是", "多个筛选", "2", "单独延迟", "120",
+                        "出现文字", "结果", "前置文", "开始", "后置文", "结束"),
+                new Case("输入框提交", ScriptStore.T_SUBMIT, "but_str", "提交",
+                        "输入框1", "13800138000", "按钮文字", "提交", "输入框多个筛选", "1"),
+                new Case("刷新网页", ScriptStore.T_RELOAD, "type", ScriptStore.T_RELOAD),
+                new Case("进入网址", ScriptStore.T_GOTO, "enter_site", "https://example.com/a",
+                        "网址", "https://example.com/a"),
+                new Case("执行本地脚本集", ScriptStore.T_RUN_LOCAL, "script_name", "登录.zds",
+                        "脚本名称", "登录.zds"),
+                new Case("脚本替换", ScriptStore.T_CHANGE_SCRIPT, "script_name", "主流程.zds",
+                        "脚本名称", "主流程.zds"),
+                new Case("执行插件", ScriptStore.T_RUN_PLUGIN, "plugin", "打码插件",
+                        "插件名", "打码插件"),
+                new Case("逻辑脚本-出现文字", ScriptStore.T_LOGIC_TEXT, "text_appear", "已登录",
+                        "出现文字", "已登录", "出现后执行", "成功.zds", "未出现后执行", "重登.zds",
+                        "前置文", "欢迎", "后置文", "退出"),
+                new Case("逻辑脚本-时间对比", ScriptStore.T_LOGIC_TIME, "set_time", "08:30:00",
+                        "设定时间", "08:30:00", "到时间后执行", "开始.zds", "未到时间后执行", "等待.zds"),
+                new Case("逻辑脚本-数值对比", ScriptStore.T_LOGIC_NUM, "compare_num_judge", "大于",
+                        "数值判断", "大于", "成立则执行", "买.zds", "不成立则执行", "等.zds",
+                        "前置文", "价格", "后置文", "元"),
+                new Case("验证码图片识别", ScriptStore.T_CAPTCHA, "appear_num_input", "2",
+                        "多个筛选", "1", "输入框多个筛选", "2"),
+                new Case("数值对比", ScriptStore.T_COMPARE_NUM, "compare_num_judge", "小于",
+                        "数值判断", "小于", "点击文字", "库存充足", "多个筛选", "1"),
+                new Case("网页文字替换", ScriptStore.T_TEXT_REPLACE, "change_to", "已结束",
+                        "原文字", "进行中", "替换为", "已结束", "多个筛选", "0"),
+                new Case("脚本暂停", ScriptStore.T_PAUSE, "finish_notice", "true",
+                        "执行完成提醒", "是"),
+                new Case("脚本停止", ScriptStore.T_STOP, "type", ScriptStore.T_STOP),
+                new Case("新建窗口并执行脚本", ScriptStore.T_NEW_WINDOW, "bund_script", "子脚本.zds",
+                        "网址", "https://example.com", "窗口名称", "小号A", "绑定脚本", "子脚本.zds",
+                        "绑定后立即执行", "是", "窗口代理", "127.0.0.1:7890"),
+                new Case("延时脚本", ScriptStore.T_SLEEP, "delay", "1500", "延时", "1500"),
+                new Case("网页后退", ScriptStore.T_BACK, "type", ScriptStore.T_BACK),
+                new Case("网页前进", ScriptStore.T_FORWARD, "type", ScriptStore.T_FORWARD),
+                new Case("点击图片", ScriptStore.T_CLICK_IMAGE, "appear_num", "3", "多个筛选", "3"),
+                new Case("脚本说明", ScriptStore.T_SCRIPT_INFO, "info", "每天 8 点跑",
+                        "说明", "每天 8 点跑"),
+                new Case("通知栏提醒", ScriptStore.T_NOTICE, "content", "任务完成",
+                        "提醒内容", "任务完成"),
+                new Case("控制脚本开关", ScriptStore.T_CONTROL, "fix_to", "开",
+                        "脚本序号", "3", "更改为", "1"),
+                new Case("重置限制次数", ScriptStore.T_RESET_LIMIT, "type", ScriptStore.T_RESET_LIMIT),
+                new Case("执行JavaScript", ScriptStore.T_JS, "code", "AB.toast('ok')",
+                        "代码", "AB.toast('ok')"),
+                new Case("随机延时", ScriptStore.T_RAND_SLEEP, "max_ms", "3000",
+                        "最短", "500", "最长", "3000"),
+                new Case("关闭当前窗口", ScriptStore.T_CLOSE_WIN, "type", ScriptStore.T_CLOSE_WIN),
+                new Case("复制文字到剪贴板", ScriptStore.T_CLIP, "content", "卡号123",
+                        "内容", "卡号123"),
+                new Case("设置全局变量", ScriptStore.T_BASE, "param", "账号=abc",
+                        "参数", "账号=abc"),
+                new Case("等待文字出现", ScriptStore.T_WAIT_TEXT, "param", "加载完成",
+                        "等待文字", "加载完成")
+        };
+    }
+
+    private static void checkChineseSteps() {
+        Case[] cs = cases();
+        int good = 0;
+        for (int i = 0; i < cs.length; i++) {
+            Case c = cs[i];
+            String why = null;
+            try {
+                JSONObject s = new JSONObject(c.step.toString());
+                ScriptStore.normalizeStep(s);
+                if (!c.type.equals(s.optString("type"))) why = "类型变成 " + s.optString("type");
+                else if (ScriptStore.T_RELOAD.equals(c.type) || ScriptStore.T_STOP.equals(c.type)
+                        || ScriptStore.T_BACK.equals(c.type) || ScriptStore.T_FORWARD.equals(c.type)
+                        || ScriptStore.T_RESET_LIMIT.equals(c.type) || ScriptStore.T_CLOSE_WIN.equals(c.type)) {
+                    /* 这些类型没有参数，只检查类型 */
+                } else if (s.optString(c.key, "").length() == 0) why = "字段 " + c.key + " 为空";
+                else if (c.key.equals("delay") || c.key.equals("appear_num") || c.key.equals("appear_num_input")
+                        || c.key.equals("max_ms")) {
+                    if (!c.value.equals(String.valueOf(s.optInt(c.key, -1)))) why = c.key + " 应为 " + c.value + "，实际 " + s.optInt(c.key, -1);
+                } else if (!c.value.equals(s.optString(c.key, ""))) why = c.key + " 应为「" + c.value + "」，实际「" + s.optString(c.key, "") + "」";
+            } catch (Exception e) {
+                why = e.toString();
+            }
+            if (why == null) { good++; ok(c.name); }
+            else no(c.name, why);
+        }
+        if (good == cs.length) LOG.append("—— 中文步骤 ").append(cs.length).append(" 类全部字段到位\n");
+    }
+
+    private static void checkRoundTrip() {
+        Case[] cs = cases();
+        int good = 0;
+        for (int i = 0; i < cs.length; i++) {
+            Case c = cs[i];
+            if (ScriptStore.T_BASE.equals(c.type)) { sk(c.name + " 导出回环", "原版无此类型，属本版扩展"); continue; }
+            String why = null;
+            try {
+                JSONObject s = new JSONObject(c.step.toString());
+                ScriptStore.normalizeStep(s);
+                String line = ScriptStore.stepToOriginal(s).toString();
+                JSONObject back = new JSONObject(line);
+                ScriptStore.normalizeStep(back);
+                if (!c.type.equals(back.optString("type"))) why = "回环后类型 " + back.optString("type");
+                else if (!c.key.equals("type") && back.optString(c.key, "").length() == 0) why = "回环后 " + c.key + " 丢失，导出为 " + line;
+            } catch (Exception e) {
+                why = e.toString();
+            }
+            if (why == null) { good++; ok(c.name + " 导出回环"); }
+            else no(c.name + " 导出回环", why);
+        }
+        if (good > 0) LOG.append("—— 回环通过 ").append(good).append(" 类\n");
+    }
+
+    private static void checkPack() {
+        String body = "{\"steps\":[]}";
+        String packed = ScriptStore.wrapPack(body);
+        if (body.equals(ScriptStore.unwrapPack(packed))) ok("正常包可解");
+        else no("正常包可解", "解出来不是原文");
+
+        String bad = packed.replace("#SHA256:", "#SHA256:0");
+        if (ScriptStore.unwrapPack(bad) == null) ok("篡改包被拒绝");
+        else no("篡改包被拒绝", "校验失败却返回了内容");
+
+        if (body.equals(ScriptStore.unwrapPack(body))) ok("明文包原样通过");
+        else no("明文包原样通过", "明文被改动");
+    }
+
+    private static void checkVars() throws RuntimeException {
+        try {
+            JSONObject vars = new JSONObject();
+            vars.put("账号", "abc");
+            vars.put("密码", "123");
+            JSONObject step = new JSONObject();
+            step.put("text_clicked", "登录{{账号}}");
+            step.put("content", "${密码}");
+            JSONObject out = ScriptStore.applyVars(step, vars);
+            if ("登录abc".equals(out.optString("text_clicked")) && "123".equals(out.optString("content"))) {
+                ok("{{名字}} 与 ${名字} 都替换");
+            } else {
+                no("全局变量替换", out.toString());
+            }
+            if ("登录{{账号}}".equals(step.optString("text_clicked"))) ok("替换不改原步骤");
+            else no("替换不改原步骤", "原步骤被写死成 " + step.optString("text_clicked"));
+        } catch (Exception e) {
+            no("全局变量替换", e.toString());
+        }
+    }
+}
