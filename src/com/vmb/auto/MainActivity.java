@@ -31,6 +31,7 @@ import android.view.WindowManager;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -813,6 +814,20 @@ public class MainActivity extends Activity {
 
 
         vw.setWebViewClient(new WebViewClient() {
+            /* 4.15.2：渲染进程被系统回收或自身崩溃时，WebView 默认会把整个应用一起带走。
+               浏览器的正确行为是只废弃出问题的那一个窗口，其它窗口和脚本继续活着。
+               返回 true = 已处理，系统不再杀进程；这里异步重建该窗口的 WebView。 */
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detail) {
+                boolean crashed = false;
+                try { crashed = detail != null && detail.didCrash(); } catch (Throwable ignored) { }
+                String seen = null;
+                try { seen = v == null ? null : v.getUrl(); } catch (Throwable ignored) { }
+                try { dg("RPG " + (crashed ? "crash" : "kill") + " " + seen); } catch (Throwable ignored) { }
+                recoverRendererGone(v, crashed, seen);
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 try { dg("SOU " + u); } catch (Throwable ignored) { }
@@ -900,6 +915,7 @@ public class MainActivity extends Activity {
                 if (wiEvt >= 0 && wiEvt != tabCur) {
                     int wi = winIndexOf(v);
                     if (wi >= 0) {
+                        if (u != null && !u.startsWith("about:") && wi < winStore.urls.size()) winStore.urls.set(wi, u);
                         setTabLoading(wi, true);
                         injectWinFp(v, wi);
                         RunCtx rc = ctxOf(wi);
@@ -915,6 +931,9 @@ public class MainActivity extends Activity {
                     return;
                 }
                 try { WebTranslate.setHost(android.net.Uri.parse(u).getHost()); } catch (Throwable ignored) { }
+                if (u != null && !u.startsWith("about:") && tabCur >= 0 && tabCur < winStore.urls.size()) {
+                    winStore.urls.set(tabCur, u);
+                }
                 smartUa(u);
                 injectWinFp(v, tabCur);
                 loadAt = System.currentTimeMillis();
@@ -7415,11 +7434,11 @@ public class MainActivity extends Activity {
             { "多窗口标识", "自动分配策略、标识库与不重复检查", "uacenter", "act", "工具" },
             { "浏览器标识(UA)", "按系统族群选 UA，每窗独立身份包", "ua", "act", "工具" },
             { "代理服务器", "HTTP 代理、节点池与自动切换", "proxy", "act", "工具" },
+            { "窗口 Cookie 容器", "查看每个窗口的 Cookie 数量，可单独清空", "cookie_pool", "act", "工具" },
             { "禁用系统休眠", "脚本运行期间保持网络唤醒，锁屏也不断", "no_sleep", "sw", "系统" },
             { "离开模式", "主界面 5 分钟无操作自动收起，脚本照跑", "leave_mode", "swT", "系统" },
             { "展示加载不全页面", "网络差时保留半截页面，不跳本地错误页", "show_incomplete", "swT", "系统" },
             { "每窗 Cookie 隔离", "同一网站多窗口各自保存登录态，切窗自动切换", "cookie_iso", "swT", "系统" },
-            { "窗口 Cookie 容器", "查看每个窗口的 Cookie 数量，可单独清空", "cookie_pool", "act", "工具" },
             { "检查更新", "启动时自动提示，也可手动点这里", "update", "act", "关于" },
             { "重启应用", "清掉运行态重开，脚本与设置都保留", "restart", "act", "关于" },
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
@@ -8939,7 +8958,13 @@ public class MainActivity extends Activity {
     private JSONObject fpOf(int idx) {
         String ua = winUa(idx);
         if (ua == null) ua = "";
-        int h = ua.hashCode() & 0x7fffffff;
+        /* 4.15.2：身份包按稳定 wid 递增排布，而不是只靠 UA 哈希。
+           UA 再唯一，屏幕/DPR/核心/内存/GPU 的有限组合也会撞车（44 窗实测撞 6 个）。
+           这里把 wid 当作唯一序号做进制分解，同一窗口换位置/关别的窗口都不漂移。 */
+        long fpId = 0L;
+        try { fpId = winStore.widAt(idx); } catch (Throwable ignored) { }
+        if (fpId <= 0L) fpId = idx + 1L;
+        int h = (int) (fpId & 0x7fffffffL);
         boolean desk = ua.contains("Windows") || ua.contains("Macintosh") || ua.contains("X11") || ua.contains("CrOS");
         boolean ios = ua.contains("iPhone") || ua.contains("iPad");
         boolean deskMac = ua.contains("Macintosh");
@@ -8951,11 +8976,16 @@ public class MainActivity extends Activity {
             if (desk) {
                 int[][] ds = { {1366,768,728}, {1440,900,860}, {1536,864,824}, {1600,900,860},
                         {1920,1080,1040}, {2560,1440,1400} };
-                int[] d = ds[h % ds.length];
+                int si = (int) (fpId % ds.length);
+                long q = fpId / ds.length;
+                int di = (int) (q % 4); q /= 4;
+                int ci = (int) (q % 3); q /= 3;
+                int mi = (int) (q % 3);
+                int[] d = ds[si];
                 sw = d[0]; sh = d[1]; ah = d[2];
-                dpr = new double[]{1.0, 1.25, 1.5, 2.0}[h % 4];
-                cores = new int[]{8, 12, 16}[h % 3];
-                mem = new int[]{8, 16, 32}[h % 3];
+                dpr = new double[]{1.0, 1.25, 1.5, 2.0}[di];
+                cores = new int[]{8, 12, 16}[ci];
+                mem = new int[]{8, 16, 32}[mi];
                 touch = 0;
                 boolean crOS = ua.contains("CrOS");
                 boolean linuxDesk = crOS || (ua.contains("X11") && ua.contains("Linux") && !ua.contains("Android"));
@@ -8969,11 +8999,16 @@ public class MainActivity extends Activity {
             } else {
                 int[][] ms = { {360,780,720}, {360,800,740}, {393,873,813}, {402,874,814},
                         {411,891,831}, {412,915,855}, {384,854,794}, {428,926,866}, {430,932,872} };
-                int[] d = ms[h % ms.length];
+                int si = (int) (fpId % ms.length);
+                long q = fpId / ms.length;
+                int di = (int) (q % 5); q /= 5;
+                int ci = (int) (q % 2); q /= 2;
+                int mi = (int) (q % 4);
+                int[] d = ms[si];
                 sw = d[0]; sh = d[1]; ah = d[2];
-                dpr = new double[]{2.0, 2.625, 2.75, 3.0, 3.5}[h % 5];
-                cores = new int[]{6, 8}[h % 2];
-                mem = new int[]{4, 6, 8, 12}[h % 4];
+                dpr = new double[]{2.0, 2.625, 2.75, 3.0, 3.5}[di];
+                cores = new int[]{6, 8}[ci];
+                mem = new int[]{4, 6, 8, 12}[mi];
                 touch = 5;
                 if (ios) {
                     platform = ua.contains("iPad") ? "iPad" : "iPhone";
@@ -9004,7 +9039,7 @@ public class MainActivity extends Activity {
         JSONObject o = fpOf(idx);
         return o.optInt("w") + "x" + o.optInt("h") + "@" + o.optDouble("dpr", 1)
                 + "|" + o.optInt("cores") + "|" + o.optInt("mem") + "|"
-                + o.optString("gv") + "|" + o.optString("gr");
+                + o.optString("platform") + "|" + o.optString("gv") + "|" + o.optString("gr");
     }
 
     private String fpShort(int idx) {
@@ -9315,6 +9350,72 @@ public class MainActivity extends Activity {
         try { if (webHost != null) webHost.removeView(vw); } catch (Throwable ignored) { }
         try { vw.destroy(); } catch (Throwable ignored) { }
     }
+
+    /* 4.15.2：单个窗口的渲染进程死亡后，只重建这个窗口，不牵连整应用。
+       计数只用于避免“同一个窗口连续崩溃→无限重建”，不是窗口数量上限。 */
+    private final java.util.HashSet<WebView> rendererRecovering = new java.util.HashSet<WebView>();
+    private final java.util.HashMap<Integer, Integer> rendererFailCount = new java.util.HashMap<Integer, Integer>();
+
+    private void recoverRendererGone(final WebView dead, final boolean crashed, final String seenUrl) {
+        if (dead == null) return;
+        if (!rendererRecovering.add(dead)) return;
+        final int idx = winIndexOf(dead);
+        if (idx < 0) { rendererRecovering.remove(dead); return; }
+        String prior = idx < winStore.urls.size() ? winStore.urls.get(idx) : HOME;
+        String last = seenUrl;
+        if (last == null || last.length() == 0 || last.startsWith("about:")) {
+            last = (idx == tabCur && curUrl != null && curUrl.length() > 0 && !curUrl.startsWith("about:"))
+                    ? curUrl : prior;
+        }
+        final String url = (last == null || last.length() == 0) ? HOME : last;
+        final int fails = (rendererFailCount.containsKey(Integer.valueOf(idx))
+                ? rendererFailCount.get(Integer.valueOf(idx)).intValue() : 0) + 1;
+        rendererFailCount.put(Integer.valueOf(idx), Integer.valueOf(fails));
+        ui.post(new Runnable() {
+            public void run() {
+                try {
+                    if (idx >= winStore.webs.size() || winStore.webs.get(idx) != dead) return;
+                    boolean isCur = (idx == tabCur);
+                    if (web == dead) web = null;
+                    destroyWin(dead);
+                    winStore.webs.set(idx, null);
+                    if (idx < winStore.titles.size()) winStore.titles.set(idx, "渲染进程已重建");
+                    if (idx < winStore.loading.size()) winStore.loading.set(idx, Boolean.FALSE);
+                    String target = (url == null || url.length() == 0) ? HOME : url;
+                    if (isCur) {
+                        /* 同一窗口连续两次以上崩溃，先停在空白页，避免把应用拖进崩溃循环；
+                           用户点刷新仍可继续加载原地址。 */
+                        if (fails >= 2) {
+                            winStore.urls.set(idx, target);
+                            activateTab(idx, "about:blank");
+                            Toast.makeText(MainActivity.this,
+                                    "第 " + (idx + 1) + " 窗渲染进程连续崩溃，已停在空白页；地址栏点 ▶ 可重试",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            activateTab(idx, target);
+                            Toast.makeText(MainActivity.this,
+                                    "第 " + (idx + 1) + " 窗渲染进程" + (crashed ? "崩溃" : "被系统回收") + "，已自动重建",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        winStore.urls.set(idx, target);
+                        Toast.makeText(MainActivity.this,
+                                "第 " + (idx + 1) + " 窗渲染进程" + (crashed ? "崩溃" : "被系统回收") + "，切回该窗时自动重建",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    logMsg("（渲染）第 " + (idx + 1) + " 窗 " + (crashed ? "崩溃" : "被回收")
+                            + "，已隔离重建；其它窗口不受影响");
+                    refreshCtxIndexes();
+                    updateWinBadge();
+                } catch (Throwable t) {
+                    logMsg("（渲染）重建窗口失败：" + t.getMessage());
+                } finally {
+                    rendererRecovering.remove(dead);
+                }
+            }
+        });
+    }
+
 
     /** 全部窗口换一批：先把旧 WebView 真正销毁，再重建槽位，不能只截断列表 */
     private void destroyAllWinViews() {
