@@ -177,6 +177,8 @@ public class MainActivity extends Activity {
             new java.util.LinkedHashMap<Long, RunCtx>();
     private RunCtx activeCtx = null;
     private int batchMax = 2;
+    /** 4.17.0：一键多开分片进行，避免 140 窗连续占用主线程触发 ANR */
+    private boolean multiBusy = false;
     private int batchActive = 0;
 
     private JSONArray runSteps;
@@ -454,6 +456,8 @@ public class MainActivity extends Activity {
     /** 每个窗口的独立标识（UA）：空串=跟随全局；和 winStore.urls 一一下标对应 */
     /** 新窗口自动分配标识时的轮转游标，保证连续新建不重复 */
     private int uaWinSeq = 0;
+    /** 4.17.0：品牌轮转游标，和 uaWinSeq 分开，避免预设扫描把品牌节奏打乱 */
+    private int uaBrandSeq = 0;
     /** 本窗标识是否锁定：锁定后不参与自动重排，仍占用唯一性判断 */
     /** 新窗标识分配策略：0=轮转，1=随机，2=指定族群（族内仍不重复） */
     private static final int UA_POLICY_ROTATE = 0;
@@ -466,6 +470,20 @@ public class MainActivity extends Activity {
     /** 每个窗口的加载状态：true=正在加载（列表显示 ⟳），false=已完成（显示 ✓） */
     /** 最近使用过的窗口网址，越靠前越新（用于恢复时按最近使用排序） */
     private final java.util.ArrayList<String> tabRecent = new java.util.ArrayList<String>();
+    /** 4.17.0：活跃窗口池。WARM=保留 WebView 但暂停；0=不限制（这不是窗口数上限） */
+    private int warmMax = 3;
+    /** 4.17.0：Cookie 容器按 wid 先落内存，窗口恢复后再按 wid 绑定，避免启动时被 ensure() 截断 */
+    private final java.util.LinkedHashMap<Long, WinCookieJar> pendingJarsByWid =
+            new java.util.LinkedHashMap<Long, WinCookieJar>();
+    private final java.util.ArrayList<WinCookieJar> pendingJarsLegacy =
+            new java.util.ArrayList<WinCookieJar>();
+    /** 4.17.0：冷窗 UI 快照（滚动/表单），切回时恢复 */
+    private final java.util.HashMap<Long, JSONObject> coldUiStates =
+            new java.util.HashMap<Long, JSONObject>();
+    /** 4.17.0：窗口最近使用时间，用于 HOT/WARM/COLD 的 LRU 降冷 */
+    private final java.util.HashMap<Long, Long> windowLastUsed =
+            new java.util.HashMap<Long, Long>();
+    private Runnable snapshotSaveRunnable = null;
 
     private final StringBuilder logBuf = new StringBuilder();
 
@@ -483,7 +501,9 @@ public class MainActivity extends Activity {
         redirectWait = p.getBoolean("redirect_wait", true);
         forbidRedirect = p.getBoolean("forbid_redirect", false);
         cookieIsolation = p.getBoolean("cookie_iso", true);
-        loadWinCookieJars();
+        warmMax = Math.max(0, p.getInt("warm_max", 3));
+        /* loadWinCookieJars() 必须等窗口恢复后再调用：先加载会把 N 个容器塞进空窗口数组，
+           随后 winStore.ensure() 按 1 个窗口截断，历史登录态全丢。 */
     }
 
     /** 原版 night.css 的效果：整页反色 + 图片二次反色，不破坏网页逻辑 */
@@ -561,7 +581,15 @@ public class MainActivity extends Activity {
         /* 4.15.0：启动就建立一个完整窗口槽位，WebView 直接绑定，避免数组长度错位 */
         winStore.add(HOME, "新窗口", "", false, false, new WinCookieJar(), false);
         winStore.webs.set(0, web);
-        setTabCurrent(0);
+        /* 4.17.0：先恢复窗口和 wid，再按 wid 绑定 Cookie 容器；顺序反了会被 ensure() 截断 */
+        boolean restored = restoreWindowSnapshot();
+        if (winStore.size() == 0) {
+            winStore.add(HOME, "新窗口", "", false, false, new WinCookieJar(), false);
+            winStore.webs.set(0, web);
+        }
+        loadWinCookieJars();
+        applyPendingJarsToWindows();
+        setTabCurrent(restored ? tabCur : 0);
         trCover = findViewById(R.id.tr_cover);
         urlBar = findViewById(R.id.url);
         logView = findViewById(R.id.log);
@@ -675,7 +703,8 @@ public class MainActivity extends Activity {
         panel.setTranslationX(getResources().getDisplayMetrics().widthPixels);
         refreshAll();
 
-        String target = HOME;
+        String target = winStore.size() > 0 ? winStore.urls.get(Math.max(0, Math.min(tabCur, winStore.size() - 1))) : HOME;
+        if (target == null || target.length() == 0 || "about:blank".equals(target)) target = HOME;
         Intent firstIntent = getIntent();
         if (firstIntent != null && firstIntent.getData() != null) {
             String ds = firstIntent.getDataString();
@@ -875,6 +904,7 @@ public class MainActivity extends Activity {
                     try {
                         RunCtx wpc = wpi >= 0 ? ctxOf(wpi) : null;
                         if (wpc != null && wpc.proxy != null) winProxy = wpc.proxy.trim();
+                        if (winProxy.length() == 0 && wpi >= 0) winProxy = winStore.proxyAt(wpi);
                     } catch (Throwable ignored) { }
                     if (winProxy.length() > 0 || proxyOn()) {
                         android.webkit.WebResourceResponse pr = proxyFetch(req, winProxy, wpi);
@@ -971,6 +1001,7 @@ public class MainActivity extends Activity {
                         }
                         applyNightTo(v);
                         injectWinFp(v, wi);
+                        restoreColdUiState(v, wi);
                         routeCtxPageFinished(wi, u);
                     }
                     return;
@@ -1004,6 +1035,7 @@ public class MainActivity extends Activity {
                 applyNightTo(v);
                 injectBridge();
                 injectWinFp(vw);
+                restoreColdUiState(vw, tabCur);
                 final String fpUrl = u;
                 ui.postDelayed(new Runnable() { public void run() {
                     try { if (vw != null && fpUrl != null && fpUrl.equals(vw.getUrl())) injectWinFp(vw); } catch (Throwable ignored) { }
@@ -4940,6 +4972,7 @@ public class MainActivity extends Activity {
             child.name = wn.length() > 0 ? wn : ("窗口" + (nw + 1));
             child.url = u;
             child.proxy = s.optString("window_proxy", "").trim();
+            winStore.setProxy(nw, child.proxy);
             String bind = s.optString("bund_script", "").trim();
             JSONObject bindCfg = null;
             JSONArray cs = null;
@@ -7426,6 +7459,7 @@ public class MainActivity extends Activity {
             { "脚本兼容自检", "导入→归一→导出回环，30 类逐项跑一遍，直接看哪类丢字段", "selftest", "act", "脚本" },
             { "窗口最大页面缓存", "每个窗口保留多少页可后退，低内存机调低", "page_cache", "val", "性能" },
             { "后台窗口冻结", "切走的空闲窗口暂停渲染与定时器，跑脚本的窗口不冻结，切回自动恢复", "freeze_bg", "swT", "性能" },
+            { "活跃窗口池", "保留几个后台 WebView 做热切换；0=不限制（窗口总数始终不设上限）", "warm_max", "val", "性能" },
             { "历史保存天数", "超过天数的浏览历史自动清掉", "history_days", "val", "性能" },
             { "页面图像缓存", "前进后退时显示页面缩略图，低配机可关", "view_cache", "swT", "性能" },
             { "找可用地址", "按域名解析找出还能打开的地址", "findlive", "act", "工具" },
@@ -7710,6 +7744,10 @@ public class MainActivity extends Activity {
         }
         if ("net_retry".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("net_retry", 2) + " 次";
         if ("page_cache".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("page_cache", 7) + " 页";
+        if ("warm_max".equals(key)) {
+            int w = getSharedPreferences("ab_ui", 0).getInt("warm_max", 3);
+            return w <= 0 ? "不限制" : w + " 窗";
+        }
         if ("history_days".equals(key)) return getSharedPreferences("ab_ui", 0).getInt("history_days", 4) + " 天";
         return "";
     }
@@ -7742,6 +7780,16 @@ public class MainActivity extends Activity {
             int ok = applyPageCacheToAll();
             if (ok > 0) Toast.makeText(this, "每个窗口保留 " + next + " 页可后退", Toast.LENGTH_SHORT).show();
             else Toast.makeText(this, "已记为 " + next + " 页；当前系统 WebView 不提供单独设置页缓存，保留系统默认", Toast.LENGTH_LONG).show();
+        } else if ("warm_max".equals(key)) {
+            int[] vs = { 0, 1, 2, 3, 5, 8 };
+            int cur = getSharedPreferences("ab_ui", 0).getInt("warm_max", 3);
+            int next = vs[0];
+            for (int i = 0; i < vs.length; i++) if (vs[i] == cur) next = vs[(i + 1) % vs.length];
+            e.putInt("warm_max", next).apply();
+            warmMax = next;
+            enforceWarmPool();
+            Toast.makeText(this, next <= 0 ? "活跃窗口池：不限制后台 WebView（窗口总数仍无上限）"
+                    : "活跃窗口池：保留 " + next + " 个后台窗口，其余按 LRU 降冷", Toast.LENGTH_SHORT).show();
         } else if ("history_days".equals(key)) {
             int[] vs = { 1, 4, 7, 15, 30 };
             int cur = getSharedPreferences("ab_ui", 0).getInt("history_days", 4);
@@ -8662,17 +8710,34 @@ public class MainActivity extends Activity {
 
     private void loadWinCookieJars() {
         try {
+            pendingJarsByWid.clear();
+            pendingJarsLegacy.clear();
             String raw = getSharedPreferences("ab_ui", 0).getString("win_cookie_jars", "");
             if (raw == null || raw.length() == 0) return;
             JSONObject o = new JSONObject(raw);
             JSONArray a = o.optJSONArray("wins");
             if (a == null) return;
-            java.util.ArrayList<WinCookieJar> loaded = new java.util.ArrayList<WinCookieJar>();
             for (int i = 0; i < a.length(); i++) {
                 JSONObject one = a.optJSONObject(i);
-                loaded.add(WinCookieJar.fromJson(one));
+                WinCookieJar jar = WinCookieJar.fromJson(one);
+                long wid = one == null ? 0L : one.optLong("wid", 0L);
+                if (wid > 0L) pendingJarsByWid.put(Long.valueOf(wid), jar);
+                else pendingJarsLegacy.add(jar);
             }
-            winStore.replaceJars(loaded);
+        } catch (Throwable ignored) { }
+    }
+
+    /** 窗口数组就绪后，按 wid 把 Cookie 容器放回对应窗口；旧格式按顺序兜底 */
+    private void applyPendingJarsToWindows() {
+        try {
+            winStore.ensure();
+            int n = winStore.urls.size();
+            for (int i = 0; i < n; i++) {
+                long wid = winStore.widAt(i);
+                WinCookieJar jar = pendingJarsByWid.get(Long.valueOf(wid));
+                if (jar == null && i < pendingJarsLegacy.size()) jar = pendingJarsLegacy.get(i);
+                if (jar != null) winStore.jars.set(i, jar);
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -8681,14 +8746,106 @@ public class MainActivity extends Activity {
             JSONObject o = new JSONObject();
             JSONArray a = new JSONArray();
             synchronized (winStore.jars) {
-                for (int i = 0; i < winStore.jars.size(); i++) a.put(jarOf(i).toJson());
+                for (int i = 0; i < winStore.jars.size(); i++) {
+                    JSONObject one = jarOf(i).toJson();
+                    if (one == null) one = new JSONObject();
+                    one.put("wid", winStore.widAt(i));
+                    a.put(one);
+                }
+                o.put("v", 2);
                 o.put("wins", a);
                 getSharedPreferences("ab_ui", 0).edit().putString("win_cookie_jars", o.toString()).apply();
             }
         } catch (Throwable ignored) { }
     }
 
-    /** 把一个窗口在系统 CookieManager 里的登录态抓进它自己的容器 */
+    /** 结构变化防抖：批量建窗/批量降冷时不要每个窗口都全量写一遍 SharedPreferences */
+    private void scheduleWindowSnapshot() {
+        try {
+            if (snapshotSaveRunnable != null) ui.removeCallbacks(snapshotSaveRunnable);
+            snapshotSaveRunnable = new Runnable() {
+                public void run() {
+                    snapshotSaveRunnable = null;
+                    saveWindowSnapshot();
+                }
+            };
+            ui.postDelayed(snapshotSaveRunnable, 600);
+        } catch (Throwable ignored) { }
+    }
+
+    /** 4.17.0：窗口/标识/代理/顺序/当前窗持久化；文件很小，退出、切后台、结构变化时都写一次 */
+    private void saveWindowSnapshot() {
+        try {
+            winStore.ensure();
+            JSONObject o = new JSONObject();
+            o.put("v", 1);
+            o.put("activeWid", tabCurWid);
+            JSONArray a = new JSONArray();
+            for (int i = 0; i < winStore.size(); i++) {
+                JSONObject w = new JSONObject();
+                long wid = winStore.widAt(i);
+                w.put("wid", wid);
+                String u = winStore.urls.get(i);
+                if (i == tabCur && web != null) {
+                    String now = web.getUrl();
+                    if (now != null && now.length() > 0) u = now;
+                }
+                w.put("url", u == null ? "" : u);
+                String t = winStore.titles.get(i);
+                if (i == tabCur && web != null) {
+                    String now = web.getTitle();
+                    if (now != null && now.length() > 0) t = now;
+                }
+                w.put("title", t == null ? "" : t);
+                w.put("ua", winStore.uas.get(i) == null ? "" : winStore.uas.get(i));
+                w.put("uaLock", i < winStore.uaLocks.size() && winStore.uaLocks.get(i).booleanValue());
+                w.put("proxy", winStore.proxyAt(i));
+                w.put("order", i);
+                JSONObject ui = coldUiStates.get(Long.valueOf(wid));
+                if (ui != null) w.put("ui", ui);
+                a.put(w);
+            }
+            o.put("wins", a);
+            getSharedPreferences("ab_ui", 0).edit().putString("win_snapshot", o.toString()).apply();
+        } catch (Throwable ignored) { }
+    }
+
+    /** 4.17.0：启动恢复全部窗口。返回 true 表示至少恢复出一个窗口 */
+    private boolean restoreWindowSnapshot() {
+        try {
+            String raw = getSharedPreferences("ab_ui", 0).getString("win_snapshot", "");
+            if (raw == null || raw.length() == 0) return false;
+            JSONObject o = new JSONObject(raw);
+            JSONArray a = o.optJSONArray("wins");
+            if (a == null || a.length() == 0) return false;
+            long activeWid = o.optLong("activeWid", 0L);
+            winStore.clear();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject w = a.optJSONObject(i);
+                if (w == null) continue;
+                long wid = w.optLong("wid", 0L);
+                String url = w.optString("url", HOME);
+                String title = w.optString("title", "新窗口");
+                String ua = w.optString("ua", "");
+                boolean lock = w.optBoolean("uaLock", false);
+                String proxy = w.optString("proxy", "");
+                winStore.addWithWid(wid, url, title, ua, lock, false, new WinCookieJar(), false, proxy, null);
+                JSONObject ui = w.optJSONObject("ui");
+                if (ui != null) coldUiStates.put(Long.valueOf(wid), ui);
+            }
+            if (winStore.size() == 0) return false;
+            int active = winStore.indexOfWid(activeWid);
+            if (active < 0) active = 0;
+            /* 布局里只有一个真实 WebView：把它挂到恢复后的当前窗，其余窗口按需懒加载 */
+            winStore.webs.set(active, web);
+            setTabCurrent(active);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+
     private void seedJarFromGlobal(int idx, String url) {
         if (!cookieIsolation || idx < 0 || url == null || !url.startsWith("http")) return;
         try {
@@ -8965,9 +9122,11 @@ public class MainActivity extends Activity {
         try { fpId = winStore.widAt(idx); } catch (Throwable ignored) { }
         if (fpId <= 0L) fpId = idx + 1L;
         int h = (int) (fpId & 0x7fffffffL);
-        boolean desk = ua.contains("Windows") || ua.contains("Macintosh") || ua.contains("X11") || ua.contains("CrOS");
-        boolean ios = ua.contains("iPhone") || ua.contains("iPad");
-        boolean deskMac = ua.contains("Macintosh");
+        boolean ios = ua.contains("iPhone") || ua.contains("iPad")
+                || (ua.contains("Macintosh") && ua.contains("Mobile"));
+        boolean desk = !ios && (ua.contains("Windows") || ua.contains("Macintosh")
+                || ua.contains("X11") || ua.contains("CrOS"));
+        boolean deskMac = desk && ua.contains("Macintosh");
         JSONObject o = new JSONObject();
         try {
             int sw, sh, ah, cores, mem, touch;
@@ -9011,7 +9170,15 @@ public class MainActivity extends Activity {
                 mem = new int[]{4, 6, 8, 12}[mi];
                 touch = 5;
                 if (ios) {
-                    platform = ua.contains("iPad") ? "iPad" : "iPhone";
+                    boolean ipad = ua.contains("iPad") || (ua.contains("Macintosh") && ua.contains("Mobile"));
+                    if (ipad) {
+                        int[][] ips = {{768, 1024, 1004}, {810, 1080, 1060}, {820, 1180, 1160},
+                                {834, 1194, 1174}, {1024, 1366, 1346}};
+                        int[] ip = ips[(int) (fpId % ips.length)];
+                        sw = ip[0]; sh = ip[1]; ah = ip[2];
+                        dpr = 2.0; cores = 6; mem = 4; touch = 5;
+                    }
+                    platform = ipad ? "iPad" : "iPhone";
                     lang = ua.contains("en-US") ? "en-US" : "zh-CN";
                     gv = "Apple Inc."; gr = "Apple GPU";
                 } else if (ua.contains("OpenHarmony") || ua.contains("ArkWeb")) {
@@ -9120,6 +9287,10 @@ public class MainActivity extends Activity {
     /** 只有“手机/平板/国内浏览器/常用 App”才拿来给窗口自动分配，桌面和爬虫不参与 */
     private static boolean isWindowUaPreset(String name) {
         if (name == null || name.length() == 0) return false;
+        String low = name.toLowerCase(java.util.Locale.ROOT);
+        /* 爬虫/蜘蛛不是浏览器身份：百度蜘蛛、Googlebot 之类不能分给窗口 */
+        if (low.contains("蜘蛛") || low.contains("spider") || low.contains("crawler")
+                || low.contains("bot") || low.contains("爬虫")) return false;
         String[] keys = { "Android", "iPhone", "iPad", "Windows", "Mac", "Linux", "ChromeOS",
                 "微信", "QQ", "抖音", "快手", "小红书", "支付宝",
                 "UC", "夸克", "百度", "搜狗", "360", "2345", "猎豹", "傲游", "世界之窗", "华为", "小米",
@@ -9217,7 +9388,9 @@ public class MainActivity extends Activity {
             int c = cv[(n / (models.length * av.length)) % cv.length];
             int b = 100 + (n % 900);
             String ua;
-            if ("Firefox".equals(fam)) {
+            if (isIosPriorityFamily(fam) && (n & 1) == 1) {
+                ua = iosBrandUa(fam, n);
+            } else if ("Firefox".equals(fam)) {
                 int fv = 130 + (n % 12);
                 ua = "Mozilla/5.0 (Android " + a + "; Mobile; rv:" + fv + ".0) Gecko/" + fv
                         + ".0 Firefox/" + fv + ".0";
@@ -9286,7 +9459,35 @@ public class MainActivity extends Activity {
         return synthUniqueUa(used);
     }
 
-    /** 给新窗口挑一个当前还没人用的标识；预设用完就生成不重复的新 UA，窗口再多也不撞 */
+    /** 4.17.0：优先品牌补 iOS 形态，避免 UC/百度/Firefox/QQ/微信/夸克 全是安卓 */
+    private boolean isIosPriorityFamily(String fam) {
+        return "UC".equals(fam) || "百度".equals(fam) || "Firefox".equals(fam)
+                || "QQ".equals(fam) || "微信".equals(fam) || "夸克".equals(fam);
+    }
+
+    private String iosBrandUa(String fam, int n) {
+        int ios = 17 + (n % 3);
+        int sub = 1 + (n % 7);
+        String head = "Mozilla/5.0 (iPhone; CPU iPhone OS " + ios + "_" + sub
+                + " like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ";
+        if ("UC".equals(fam)) return head + "UCBrowser/18.0." + (1 + n % 9) + "."
+                + (1000 + n % 900) + " Mobile Safari/604.1";
+        if ("百度".equals(fam)) return head + "baidubrowser/13." + (1 + n % 9) + "."
+                + (10 + n % 80) + " Mobile Safari/604.1";
+        if ("QQ".equals(fam)) return head + "MQQBrowser/16." + (1 + n % 9)
+                + " Mobile Safari/604.1";
+        if ("微信".equals(fam)) return head + "MicroMessenger/8.0.5" + (n % 10)
+                + ".2680(0x28002A3B) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN";
+        if ("夸克".equals(fam)) return head + "Quark/10.0." + (1 + n % 9) + "."
+                + (300 + n % 700) + " Mobile Safari/604.1";
+        if ("Firefox".equals(fam)) {
+            int fv = 130 + (n % 12);
+            return head + "FxiOS/" + fv + ".0 Mobile/15E148 Safari/605.1.15";
+        }
+        return head + "Mobile Safari/604.1";
+    }
+
+    /** 给新窗口挑一个当前还没人用的标识；预设用完就按品牌合成，窗口再多也不撞 */
     private String nextUniqueUa() {
         ensureUaSlots();
         java.util.HashSet<String> used = new java.util.HashSet<String>();
@@ -9300,19 +9501,24 @@ public class MainActivity extends Activity {
             String f = synthFamilyUa(fam, used);
             if (f != null && f.length() > 0 && !used.contains(f.toLowerCase())) return f;
         }
+        /* 4.17.0：品牌轮转。每个调度周期优先品牌各 2 次，其它品牌各 1 次。
+           先找该品牌未用的内置预设，找不到就用该品牌模板合成，不再统一掉进 Android Chrome。 */
         int total = UA_PRESETS.length;
-        int start = uaWinSeq;
-        if (pol == UA_POLICY_RANDOM) {
-            try { start = new java.util.Random().nextInt(Math.max(1, total)); } catch (Throwable ignored) { }
-        }
-        for (int step = 0; step < total; step++) {
-            int i = (start + step) % total;
-            String name = UA_PRESETS[i][0];
-            String ua = UA_PRESETS[i][1];
-            if (!isWindowUaPreset(name) || ua == null || ua.length() == 0) continue;
-            if (used.contains(ua.toLowerCase())) continue;
-            uaWinSeq = (i + 1) % total;
-            return ua;
+        int cycle = IdentityPool.CYCLE;
+        for (int step = 0; step < cycle * 4; step++) {
+            String want = IdentityPool.familyAt(uaBrandSeq++);
+            for (int s = 0; s < total; s++) {
+                int i = (uaWinSeq + s) % total;
+                String name = UA_PRESETS[i][0];
+                String ua = UA_PRESETS[i][1];
+                if (!isWindowUaPreset(name) || ua == null || ua.length() == 0) continue;
+                if (!IdentityPool.matches(want, name)) continue;
+                if (used.contains(ua.toLowerCase())) continue;
+                uaWinSeq = (i + 1) % total;
+                return ua;
+            }
+            String f = synthFamilyUa(want, used);
+            if (f != null && f.length() > 0 && !used.contains(f.toLowerCase())) return f;
         }
         return synthUniqueUa(used);
     }
@@ -9475,6 +9681,7 @@ public class MainActivity extends Activity {
         winStore.keepOnly(cur);
         if (winStore.size() > 0 && keepWeb != null) winStore.webs.set(0, keepWeb);
         saveWinCookieJars();
+        saveWindowSnapshot();
         setTabCurrent(0);
         web = keepWeb;
         refreshCtxIndexes();
@@ -9530,6 +9737,7 @@ public class MainActivity extends Activity {
             activateTab(tabCur, winStore.urls.get(tabCur));
         }
         freezeIdleWindows();
+        saveWindowSnapshot();
     }
 
     /** 结构变化后，把所有 RunCtx 的显示下标按 wid 重新对位；找不到窗口的上下文判定结束 */
@@ -9565,6 +9773,116 @@ public class MainActivity extends Activity {
     private boolean isActiveRunWin(int idx) {
         RunCtx c = ctxOf(idx);
         return c != null && c.running && !c.paused;
+    }
+
+    /**
+     * 4.17.0 活跃窗口池：当前窗是 HOT；其余保留 WebView 的是 WARM；超过 warmMax 的按 LRU 降为 COLD。
+     * COLD 只销毁 WebView、保留窗口记录、URL、UA、Cookie 和滚动/表单快照，窗口数量本身没有上限。
+     */
+    private void enforceWarmPool() {
+        try {
+            if (warmMax <= 0) return; // 0 = 不限制 WARM 数，只保留窗口数无上限
+            winStore.ensure();
+            java.util.ArrayList<Integer> cand = new java.util.ArrayList<Integer>();
+            for (int i = 0; i < winStore.webs.size(); i++) {
+                if (i == tabCur) continue;
+                if (winStore.webs.get(i) == null) continue;
+                if (isActiveRunWin(i)) continue;
+                cand.add(Integer.valueOf(i));
+            }
+            if (cand.size() <= warmMax) return;
+            java.util.Collections.sort(cand, new java.util.Comparator<Integer>() {
+                public int compare(Integer a, Integer b) {
+                    long wa = lastUsedOf(winStore.widAt(a.intValue()));
+                    long wb = lastUsedOf(winStore.widAt(b.intValue()));
+                    return wb < wa ? -1 : (wb > wa ? 1 : 0);
+                }
+            });
+            for (int k = warmMax; k < cand.size(); k++) {
+                captureAndDemote(cand.get(k).intValue());
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private long lastUsedOf(long wid) {
+        Long t = windowLastUsed.get(Long.valueOf(wid));
+        return t == null ? 0L : t.longValue();
+    }
+
+    private void touchWindow(long wid) {
+        windowLastUsed.put(Long.valueOf(wid), Long.valueOf(System.currentTimeMillis()));
+    }
+
+    private void captureAndDemote(int idx) {
+        if (idx < 0 || idx >= winStore.webs.size()) return;
+        final WebView vw = winStore.webs.get(idx);
+        if (vw == null) return;
+        final long wid = winStore.widAt(idx);
+        final java.util.concurrent.atomic.AtomicBoolean done =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final Runnable finish = new Runnable() {
+            public void run() {
+                if (!done.compareAndSet(false, true)) return;
+                ui.post(new Runnable() {
+                    public void run() {
+                        int now = winStore.indexOfWid(wid);
+                        if (now < 0 || now >= winStore.webs.size()) return;
+                        if (winStore.webs.get(now) != vw) return;
+                        try {
+                            String u = vw.getUrl();
+                            if (u != null && u.length() > 0 && !u.startsWith("about:")
+                                    && now < winStore.urls.size()) winStore.urls.set(now, u);
+                            String t = vw.getTitle();
+                            if (t != null && now < winStore.titles.size()) winStore.titles.set(now, t);
+                        } catch (Throwable ignored) { }
+                        winStore.webs.set(now, null);
+                        destroyWin(vw);
+                        scheduleWindowSnapshot();
+                    }
+                });
+            }
+        };
+        try {
+            vw.evaluateJavascript(
+                    "(function(){try{var s={x:window.scrollX||0,y:window.scrollY||0,v:{}};"
+                    + "var es=document.querySelectorAll('input,textarea,select');"
+                    + "for(var i=0;i<es.length;i++){var e=es[i];var k=e.id||e.name;if(!k)continue;"
+                    + "var ty=(e.type||'').toLowerCase();if(ty==='password'||ty==='file'||ty==='hidden')continue;"
+                    + "if(ty==='checkbox'||ty==='radio')s.v[k]=e.checked;else s.v[k]=e.value;}"
+                    + "return JSON.stringify(s);}catch(e){return '{}';}})()",
+                    new android.webkit.ValueCallback<String>() {
+                        public void onReceiveValue(String value) {
+                            try {
+                                Object o = new org.json.JSONTokener(value).nextValue();
+                                if (o instanceof String) o = new JSONObject((String) o);
+                                if (o instanceof JSONObject) {
+                                    coldUiStates.put(Long.valueOf(wid), (JSONObject) o);
+                                }
+                            } catch (Throwable ignored) { }
+                            finish.run();
+                        }
+                    });
+        } catch (Throwable ignored) {
+            finish.run();
+            return;
+        }
+        ui.postDelayed(finish, 1500);
+    }
+
+    private void restoreColdUiState(WebView vw, int idx) {
+        if (vw == null || idx < 0 || idx >= winStore.size()) return;
+        try {
+            long wid = winStore.widAt(idx);
+            JSONObject st = coldUiStates.remove(Long.valueOf(wid));
+            if (st == null) return;
+            String lit = JSONObject.quote(st.toString());
+            vw.evaluateJavascript("(function(s){try{var v=s.v||{};"
+                    + "var es=document.querySelectorAll('input,textarea,select');"
+                    + "for(var i=0;i<es.length;i++){var e=es[i];var k=e.id||e.name;if(!k||!(k in v))continue;"
+                    + "var ty=(e.type||'').toLowerCase();if(ty==='password'||ty==='file'||ty==='hidden')continue;"
+                    + "if(ty==='checkbox'||ty==='radio')e.checked=!!v[k];else e.value=v[k];}"
+                    + "window.scrollTo(s.x||0,s.y||0);}catch(e){}})(" + lit + ")", null);
+        } catch (Throwable ignored) { }
     }
 
     /** 空闲窗口冻结：画面隐藏 + WebView.onPause，停掉后台定时器与合成，降 CPU/温度 */
@@ -9605,6 +9923,7 @@ public class MainActivity extends Activity {
         }
         web = nv;
         setTabCurrent(idx);
+        touchWindow(tabCurWid);
         try { nv.setVisibility(View.VISIBLE); } catch (Throwable ignored) { }
         try { nv.onResume(); } catch (Throwable ignored) { }
         updateWinBadge();
@@ -9627,6 +9946,7 @@ public class MainActivity extends Activity {
         /* 一次性多开时，新窗刚创建、页面还没切到；这里统一把非当前的空闲窗冻结住，
            否则十个新窗虽然 GONE，后台仍在合成和跑定时器。 */
         freezeIdleWindows();
+        enforceWarmPool();
     }
 
     /** 全部窗口收拢成一个：保留当前页，其它真正销毁；结构交给 WindowStore */
@@ -9646,6 +9966,7 @@ public class MainActivity extends Activity {
         refreshCtxIndexes();
         try { if (web != null) web.loadUrl(url); } catch (Throwable ignored) { }
         updateWinBadge();
+        saveWindowSnapshot();
     }
 
     private boolean tryAddWindow(String url, String title) {
@@ -9673,6 +9994,7 @@ public class MainActivity extends Activity {
             setTabCurrent(ni);
             ensureWinSlots();
             updateWinBadge();
+            scheduleWindowSnapshot();
             return true;
         } catch (Throwable t) {
             Toast.makeText(this, "新建失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
@@ -9681,27 +10003,46 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 一键多开：一次建 n 个窗口，然后回到窗口列表 */
-    private void multiOpen(int n) {
+    /** 一键多开：分片建窗，主线程每片最多 10 个，剩余交给下一帧，避免大面积 ANR */
+    private void multiOpen(final int n) {
         long now = System.currentTimeMillis();
+        if (multiBusy) {
+            Toast.makeText(this, "正在创建窗口，请稍候", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (now - lastMulti < 800) return;
         lastMulti = now;
         if (winStore.urls.isEmpty()) recordTab(curUrl);
         /* 4.16.0：一键多开前先给原窗口补独立标识，避免第 1 窗停留在“全局” */
         fillUniqueUa(false);
-        int made = 0;
-        for (int k = 0; k < n; k++) {
-            if (!tryAddWindow(HOME, "新窗口")) break;
-            made++;
-        }
-        setTabCurrent(winStore.urls.size() - 1);
-        updateWinBadge();
-        activateTab(tabCur, HOME);
-        Toast.makeText(this, made == n
-                ? ("已新建 " + made + " 个窗口，共 " + winStore.urls.size() + " 个")
-                : ("已新建 " + made + " 个（请求 " + n + " 个，其余创建失败），共 " + winStore.urls.size() + " 个"),
-                Toast.LENGTH_SHORT).show();
-        showTabs();
+        multiBusy = true;
+        final int total = n;
+        final int[] made = { 0 };
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                int chunk = 0;
+                while (made[0] < total && chunk < 10) {
+                    if (!tryAddWindow(HOME, "新窗口")) break;
+                    made[0]++;
+                    chunk++;
+                }
+                updateWinBadge();
+                if (made[0] < total && chunk > 0) {
+                    ui.postDelayed(this, 80);
+                    return;
+                }
+                multiBusy = false;
+                setTabCurrent(winStore.urls.size() - 1);
+                updateWinBadge();
+                activateTab(tabCur, HOME);
+                saveWindowSnapshot();
+                Toast.makeText(MainActivity.this, made[0] == total
+                        ? ("已新建 " + made[0] + " 个窗口，共 " + winStore.urls.size() + " 个")
+                        : ("已新建 " + made[0] + " 个（请求 " + total + " 个，其余创建失败），共 " + winStore.urls.size() + " 个"),
+                        Toast.LENGTH_SHORT).show();
+                showTabs();
+            }
+        }, 0);
     }
 
     /* ---------------- 批量任务：所有窗口按顺序各跑一遍 ---------------- */
@@ -9775,18 +10116,6 @@ public class MainActivity extends Activity {
 
 
     /** 等这个窗口页面加载完再启动脚本；由 onPageFinished 的 RunCtx 路由接管 */
-    private void waitBatchPage(final int tok, final int tick) {
-        if (!batchMode || batchPaused || tok != batchWaitTok) return;
-        int prog = 100;
-        try { prog = web.getProgress(); } catch (Throwable ignored) { }
-        if (prog < 100 && tick < 60) {
-            ui.postDelayed(new Runnable() { public void run() { waitBatchPage(tok, tick + 1); } }, 400);
-            return;
-        }
-        if (tick >= 60) logMsg("〔批量〕页面 24 秒仍未加载完，照常尝试执行");
-        pumpBatch();
-    }
-
     /** 批量控制条：运行中/排队/成功/失败/跳过 */
     private void updateBatchBar(String curName) {
         if (batchInfo == null || !batchMode) return;
@@ -15014,6 +15343,54 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 4.17.0：UA 归到品牌，用于标识中心核对 141 窗品牌覆盖 */
+    private String brandOfUa(String ua) {
+        if (ua == null || ua.length() == 0) return "全局";
+        if (ua.contains("UCBrowser")) return "UC";
+        if (ua.contains("Quark")) return "夸克";
+        if (ua.contains("baidubrowser") || ua.contains("T7/") || ua.contains("SearchCraft")) return "百度";
+        if (ua.contains("MQQBrowser") || ua.contains(" QQ/")) return "QQ";
+        if (ua.contains("MicroMessenger") || ua.contains("WeChat")) return "微信";
+        if (ua.contains("SogouMobileBrowser")) return "搜狗";
+        if (ua.contains("2345Browser")) return "2345";
+        if (ua.contains("OPR/")) return "Opera";
+        if (ua.contains("Brave/")) return "Brave";
+        if (ua.contains("Vivaldi/")) return "Vivaldi";
+        if (ua.contains("MZBrowser")) return "魅族";
+        if (ua.contains("NubiaBrowser")) return "努比亚";
+        if (ua.contains("RedMagic")) return "红魔";
+        if (ua.contains("SamsungBrowser")) return "三星";
+        if (ua.contains("HuaweiBrowser") || ua.contains("HarmonyOS")) return "华为";
+        if (ua.contains("MiuiBrowser")) return "小米";
+        if (ua.contains("HeyTapBrowser")) return "OPPO";
+        if (ua.contains("VivoBrowser")) return "vivo";
+        if (ua.contains("HonorBrowser")) return "荣耀";
+        if (ua.contains("Firefox")) return "Firefox";
+        if (ua.contains("Edg")) return "Edge";
+        if (ua.contains("360 Aphone")) return "360";
+        if (ua.contains("Chrome/")) return "Chrome";
+        if (ua.contains("Safari/")) return "Safari";
+        return "其它";
+    }
+
+    private String brandStatsLine() {
+        java.util.LinkedHashMap<String, Integer> cnt = new java.util.LinkedHashMap<String, Integer>();
+        for (int i = 0; i < winStore.size(); i++) {
+            String b = brandOfUa(effectiveUa(i));
+            Integer n = cnt.get(b);
+            cnt.put(b, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
+        }
+        StringBuilder sb = new StringBuilder("品牌：");
+        for (int i = 0; i < IdentityPool.PRIORITY.length; i++) {
+            String b = IdentityPool.PRIORITY[i];
+            Integer n = cnt.get(b);
+            if (i > 0) sb.append(" · ");
+            sb.append(b).append(' ').append(n == null ? 0 : n.intValue());
+        }
+        sb.append(" · 族群 ").append(cnt.size()).append(" 个");
+        return sb.toString();
+    }
+
     private void uaCenterDialog() {
         uaCenterDialog(0);
     }
@@ -15044,7 +15421,8 @@ public class MainActivity extends Activity {
         sub.setText("内置 " + UA_PRESETS.length + " 条 + 无限合成 · 可自动分配 " + uaPoolCount() + " 条 · "
                 + winStore.urls.size() + " 个窗口（独立 " + uaOwnCount() + "，重复 " + uaDuplicateCount() + "）\n"
                 + "完整身份包 " + fpReadyCount() + "/" + winStore.urls.size()
-                + "（设备参数重复 " + fpDuplicateCount() + "）");
+                + "（设备参数重复 " + fpDuplicateCount() + "）\n"
+                + brandStatsLine());
         sub.setTextSize(10.5f);
         sub.setTextColor(0xFF8FA3BF);
         sub.setPadding(0, dp(3), 0, 0);
@@ -18734,6 +19112,7 @@ public class MainActivity extends Activity {
         bgAtMs = System.currentTimeMillis();
         // 退到后台就把内存里的脚本、设置落盘，避免被系统直接杀掉时丢改动
         try { saveData(); } catch (Throwable ignored) { }
+        try { saveWindowSnapshot(); } catch (Throwable ignored) { }
         try { saveWinCookieJars(); } catch (Throwable ignored) { }
         for (int i = 0; i < winStore.webs.size(); i++) {
             WebView vw = winStore.webs.get(i);
@@ -18762,6 +19141,7 @@ public class MainActivity extends Activity {
                     WebView vw = winStore.webs.get(i);
                     if (vw != null) { try { vw.freeMemory(); } catch (Throwable ignored) { } }
                 }
+                enforceWarmPool();
             }
             if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
                 OcrDddd now = OcrDddd.peek();
@@ -18777,6 +19157,8 @@ public class MainActivity extends Activity {
 
     protected void onDestroy() {
         dlWatchAlive = false;
+        try { saveWindowSnapshot(); } catch (Throwable ignored) { }
+        try { saveWinCookieJars(); } catch (Throwable ignored) { }
         ui.removeCallbacksAndMessages(null);
         try { stopService(new Intent(this, KeepAliveService.class)); } catch (Throwable ignored) { }
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) { }

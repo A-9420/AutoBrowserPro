@@ -21,6 +21,8 @@ public final class WindowStore {
     public final ArrayList<String> uas = new ArrayList<String>();
     public final ArrayList<Boolean> uaLocks = new ArrayList<Boolean>();
     public final ArrayList<Boolean> loading = new ArrayList<Boolean>();
+    /** 每窗独立代理，空串=走全局/直连；4.17.0 起随窗口快照持久化 */
+    public final ArrayList<String> proxies = new ArrayList<String>();
     public final ArrayList<WinCookieJar> jars = new ArrayList<WinCookieJar>();
     public final ArrayList<Boolean> cookieSeeds = new ArrayList<Boolean>();
     public final ArrayList<WebView> webs = new ArrayList<WebView>();
@@ -63,6 +65,13 @@ public final class WindowStore {
     /** 保留原 wid 新增（只保留当前窗口、恢复窗口时使用） */
     public int addWithWid(long wid, String url, String title, String ua, boolean uaLock,
                           boolean isLoading, WinCookieJar jar, boolean cookieSeed, WebView wv) {
+        return addWithWid(wid, url, title, ua, uaLock, isLoading, jar, cookieSeed, "", wv);
+    }
+
+    /** 4.17.0：恢复窗口时一并带回每窗代理 */
+    public int addWithWid(long wid, String url, String title, String ua, boolean uaLock,
+                          boolean isLoading, WinCookieJar jar, boolean cookieSeed,
+                          String proxy, WebView wv) {
         if (wid <= 0L) wid = nextWid++;
         if (wid >= nextWid) nextWid = wid + 1L;
         urls.add(url == null ? "" : url);
@@ -70,6 +79,7 @@ public final class WindowStore {
         uas.add(ua == null ? "" : ua);
         uaLocks.add(Boolean.valueOf(uaLock));
         loading.add(Boolean.valueOf(isLoading));
+        proxies.add(proxy == null ? "" : proxy);
         jars.add(jar == null ? new WinCookieJar() : jar);
         cookieSeeds.add(Boolean.valueOf(cookieSeed));
         webs.add(wv);
@@ -87,6 +97,7 @@ public final class WindowStore {
         if (idx < uas.size()) uas.remove(idx);
         if (idx < uaLocks.size()) uaLocks.remove(idx);
         if (idx < loading.size()) loading.remove(idx);
+        if (idx < proxies.size()) proxies.remove(idx);
         if (idx < jars.size()) jars.remove(idx);
         if (idx < cookieSeeds.size()) cookieSeeds.remove(idx);
         if (idx < webs.size()) webs.remove(idx);
@@ -103,12 +114,13 @@ public final class WindowStore {
         String a = idx < uas.size() ? uas.get(idx) : "";
         boolean lk = idx < uaLocks.size() && uaLocks.get(idx).booleanValue();
         boolean ld = idx < loading.size() && loading.get(idx).booleanValue();
+        String px = idx < proxies.size() ? proxies.get(idx) : "";
         WinCookieJar j = idx < jars.size() ? jars.get(idx) : null;
         boolean sd = idx < cookieSeeds.size() && cookieSeeds.get(idx).booleanValue();
         WebView wv = idx < webs.size() ? webs.get(idx) : null;
         long wid = widAt(idx);
         clear();
-        addWithWid(wid, u, t, a, lk, ld, j, sd, wv);
+        addWithWid(wid, u, t, a, lk, ld, j, sd, px, wv);
     }
 
     /** 启动恢复：先暂存持久化的每窗 Cookie 容器，等窗口槽位补齐后再对齐 */
@@ -122,12 +134,27 @@ public final class WindowStore {
         webs.clear();
     }
 
+    /** 4.17.0：每窗代理读写；空串=走全局/直连 */
+    public String proxyAt(int idx) {
+        ensure();
+        if (idx < 0 || idx >= proxies.size()) return "";
+        String p = proxies.get(idx);
+        return p == null ? "" : p.trim();
+    }
+
+    public void setProxy(int idx, String proxy) {
+        ensure();
+        if (idx < 0 || idx >= proxies.size()) return;
+        proxies.set(idx, proxy == null ? "" : proxy.trim());
+    }
+
     public void clear() {
         urls.clear();
         titles.clear();
         uas.clear();
         uaLocks.clear();
         loading.clear();
+        proxies.clear();
         jars.clear();
         cookieSeeds.clear();
         webs.clear();
@@ -144,6 +171,7 @@ public final class WindowStore {
         ArrayList<String> a2 = new ArrayList<String>();
         ArrayList<Boolean> l2 = new ArrayList<Boolean>();
         ArrayList<Boolean> d2 = new ArrayList<Boolean>();
+        ArrayList<String> p2 = new ArrayList<String>();
         ArrayList<WinCookieJar> j2 = new ArrayList<WinCookieJar>();
         ArrayList<Boolean> s2 = new ArrayList<Boolean>();
         ArrayList<WebView> w2 = new ArrayList<WebView>();
@@ -156,6 +184,7 @@ public final class WindowStore {
             a2.add(i < uas.size() ? uas.get(i) : "");
             l2.add(Boolean.valueOf(i < uaLocks.size() && uaLocks.get(i).booleanValue()));
             d2.add(Boolean.valueOf(i < loading.size() && loading.get(i).booleanValue()));
+            p2.add(i < proxies.size() ? proxies.get(i) : "");
             j2.add(i < jars.size() ? jars.get(i) : new WinCookieJar());
             s2.add(Boolean.valueOf(i < cookieSeeds.size() && cookieSeeds.get(i).booleanValue()));
             w2.add(i < webs.size() ? webs.get(i) : null);
@@ -167,6 +196,7 @@ public final class WindowStore {
         uas.addAll(a2);
         uaLocks.addAll(l2);
         loading.addAll(d2);
+        proxies.addAll(p2);
         jars.addAll(j2);
         cookieSeeds.addAll(s2);
         webs.addAll(w2);
@@ -184,6 +214,8 @@ public final class WindowStore {
         while (uaLocks.size() > n) uaLocks.remove(uaLocks.size() - 1);
         while (loading.size() < n) loading.add(Boolean.FALSE);
         while (loading.size() > n) loading.remove(loading.size() - 1);
+        while (proxies.size() < n) proxies.add("");
+        while (proxies.size() > n) proxies.remove(proxies.size() - 1);
         while (jars.size() < n) jars.add(new WinCookieJar());
         while (jars.size() > n) jars.remove(jars.size() - 1);
         while (cookieSeeds.size() < n) cookieSeeds.add(Boolean.FALSE);
@@ -210,6 +242,7 @@ public final class WindowStore {
         if (uas.size() != n) sb.append("uas=").append(uas.size()).append(" ");
         if (uaLocks.size() != n) sb.append("uaLocks=").append(uaLocks.size()).append(" ");
         if (loading.size() != n) sb.append("loading=").append(loading.size()).append(" ");
+        if (proxies.size() != n) sb.append("proxies=").append(proxies.size()).append(" ");
         if (jars.size() != n) sb.append("jars=").append(jars.size()).append(" ");
         if (cookieSeeds.size() != n) sb.append("cookieSeeds=").append(cookieSeeds.size()).append(" ");
         if (webs.size() != n) sb.append("webs=").append(webs.size()).append(" ");
