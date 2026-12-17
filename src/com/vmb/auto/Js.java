@@ -45,7 +45,6 @@ public class Js {
         if (exs0.equals("1") || exs0.equals("true") || exs0.equals("是")) exact0 = true;
         String before = s.optString("before", "");
         String after = s.optString("after", "");
-        boolean exact = s.optBoolean("exact", false);
         int index = s.optInt("index", 0);
         String wait = s.optString("wait", "");
 
@@ -61,28 +60,62 @@ public class Js {
         } else if (ScriptStore.T_CLICK_IMAGE.equals(type)) {
             body.append("await AB.clickImage(").append(index).append(", ").append(q(before)).append(", ").append(q(after)).append(");");
         } else if (ScriptStore.T_SUBMIT.equals(type)) {
-            // 输入内容每行填一个输入框；按钮文字非空则点它
+            // 输入内容每行填一个输入框；原版序列化的是「输入框1..N」，这里也要认得
             boolean regex = s.optBoolean("regex", false);
             boolean keepValue = s.optBoolean("keep", false);
-            String[] vals = keepValue ? new String[0] : param.split("\n");
+            String[] vals;
+            int[] nativeIdx = null;
+            if (param.length() > 0) {
+                vals = param.split("\n");
+            } else {
+                java.util.ArrayList<String> got = new java.util.ArrayList<String>();
+                java.util.ArrayList<Integer> idxs = new java.util.ArrayList<Integer>();
+                for (int i = 1; i <= 20; i++) {
+                    String k = "输入框" + i;
+                    if (!s.has(k)) continue;
+                    got.add(s.optString(k, ""));
+                    idxs.add(Integer.valueOf(i - 1));
+                }
+                vals = got.toArray(new String[0]);
+                if (!idxs.isEmpty()) {
+                    nativeIdx = new int[idxs.size()];
+                    for (int i = 0; i < idxs.size(); i++) nativeIdx[i] = idxs.get(i).intValue();
+                }
+            }
+            if (vals == null) vals = new String[0];
             StringBuilder arr = new StringBuilder("[");
             for (int i = 0; i < vals.length; i++) {
                 if (i > 0) arr.append(",");
                 arr.append(q(vals[i].trim()));
             }
             arr.append("]");
+            String idxArr = "null";
+            if (nativeIdx != null) {
+                StringBuilder ia = new StringBuilder("[");
+                for (int i = 0; i < nativeIdx.length; i++) {
+                    if (i > 0) ia.append(",");
+                    ia.append(nativeIdx[i]);
+                }
+                idxArr = ia.append("]").toString();
+            }
             body.append("await AB.submitMulti(").append(arr).append(", ").append(q(s.optString("btn", "")))
-                    .append(", ").append(index).append(", ").append(regex).append(", ").append(formSubmitCompat).append(");");
+                    .append(", ").append(index).append(", ").append(regex).append(", ").append(formSubmitCompat)
+                    .append(", ").append(keepValue).append(", ").append(idxArr).append(");");
         } else if (ScriptStore.T_TEXT_REPLACE.equals(type)) {
+            String an = s.optString("appear_num", "").trim();
             body.append("await AB.replaceText(").append(q(s.optString("old_text", ""))).append(", ")
-                    .append(q(s.optString("change_to", ""))).append(", ").append(s.optInt("appear_num", 0)).append(");");
+                    .append(q(s.optString("change_to", ""))).append(", ").append(an.length() == 0 ? "null" : an).append(");");
         } else if (ScriptStore.T_LOGIC_TEXT.equals(type)) {
             body.append("await AB.waitText(").append(q(s.optString("text_appear", ""))).append(", 8000);");
         } else if (ScriptStore.T_COMPARE_NUM.equals(type)) {
-            body.append("await AB.compareClick(").append(q(s.optString("text_behind", ""))).append(", ")
+            String marker = s.optString("text_behind", s.optString("before", ""));
+            String beforeTxt = s.optString("text_before", s.optString("after", ""));
+            body.append("await AB.compareClick(").append(q(marker)).append(", ")
                     .append(s.optInt("compare_num_judge_pos", 0)).append(", ")
-                    .append(s.optInt("compare_num_judge", 0)).append(", ")
-                    .append(q(s.optString("text_clicked", ""))).append(");");
+                    .append(s.optDouble("compare_num_judge", 0)).append(", ")
+                    .append(q(s.optString("text_clicked", ""))).append(", ")
+                    .append(s.optInt("appear_num", 0)).append(", ")
+                    .append(q(beforeTxt)).append(");");
         } else if (ScriptStore.T_WAIT_TEXT.equals(type)) {
             body.append("await AB.waitText(").append(q(param)).append(", 20000);");
         } else if (ScriptStore.T_SLEEP.equals(type)) {

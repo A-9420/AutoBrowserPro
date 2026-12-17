@@ -6,7 +6,7 @@
    AB.findText(文字, 完全匹配, 第几个, 前置文字, 后置文字)  —— 返回元素或 null
 */
 (function () {
-  if (window.AB && window.AB.__version === '3.1.0') return;
+  if (window.AB && window.AB.__version === '4.14.93') return;
   window.__AB_STOP = false;
   window.__AB_PAUSE = false;
 
@@ -49,9 +49,21 @@
     return out;
   };
 
+  /* 原版「点击文字」支持用 ; 或 ； 分隔多个候选词，命中任意一个都算 */
+  var splitKeys = function (text) {
+    var raw = norm(text);
+    var parts = raw.split(/[;；]/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var p = norm(parts[i]);
+      if (p) out.push(p);
+    }
+    return out;
+  };
+
   var searchText = function (text, exact, idx, before, after) {
-    text = norm(text);
-    if (!text) return null;
+    var keys = splitKeys(text);
+    if (!keys.length) return null;
     var inRange = !(before || after);
     var hits = [];
     var nodes = domOrder();
@@ -63,7 +75,10 @@
       if (after && t && t.indexOf(norm(after)) >= 0) { inRange = false; continue; }
       if (!inRange) continue;
       if (!isButtonish(el)) continue;
-      var ok = exact ? (t === text) : (t.indexOf(text) >= 0);
+      var ok = false;
+      for (var k = 0; k < keys.length; k++) {
+        if (exact ? (t === keys[k]) : (t.indexOf(keys[k]) >= 0)) { ok = true; break; }
+      }
       if (ok) hits.push(el);
     }
     return pick(hits, idx);
@@ -71,10 +86,11 @@
 
   var pick = function (hits, idx) {
     if (!hits.length) return null;
-    idx = parseInt(idx, 10);
-    if (!isFinite(idx) || idx === 0) return hits[0];
-    if (idx > 0) return hits[Math.min(idx - 1, hits.length - 1)];
-    return hits[Math.max(0, hits.length + idx)];
+    var n = parseInt(idx, 10);
+    if (!isFinite(n)) n = 1;
+    if (n === 0) return hits[Math.floor(Math.random() * hits.length)];  /* 原版：0 = 随机一个 */
+    if (n > 0) return hits[Math.min(n - 1, hits.length - 1)];
+    return hits[Math.max(0, hits.length + n)];  /* 负数 = 倒数第几个 */
   };
 
   var findImages = function (before, after) {
@@ -178,8 +194,177 @@
     } catch (e) { return null; }
   };
 
+  /* 从文本里取数字：marker 之后 / before 之前；idx 0 随机、正数第 n 个、负数倒数 */
+  var pickNumbers = function (txt, marker, idx, before) {
+    var start = 0, end = txt.length;
+    if (before) {
+      var bi = txt.indexOf(norm(before));
+      if (bi < 0) return null;
+      end = bi;
+    }
+    if (marker) {
+      var mi = txt.indexOf(norm(marker));
+      if (mi < 0 || mi + norm(marker).length > end) return null;
+      start = mi + norm(marker).length;
+    }
+    var seg = txt.substring(start, end);
+    var re = /-?\d+(?:\.\d+)?/g, nums = [], m;
+    while ((m = re.exec(seg)) !== null) {
+      nums.push(parseFloat(m[0]));
+      if (nums.length > 500) break;
+    }
+    if (!nums.length) return null;
+    var n = parseInt(idx, 10);
+    if (!isFinite(n)) n = 1;
+    if (n === 0) return nums[Math.floor(Math.random() * nums.length)];
+    if (n > 0) return nums[Math.min(n - 1, nums.length - 1)];
+    return nums[Math.max(0, nums.length + n)];
+  };
+
+  /* ---- 「输入为正则」随机串生成器：\d \w \s、[a-z]、{n}、{n,m}、* + ?、分组、| ---- */
+  var R_ALNUM = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  var R_DIGIT = '0123456789';
+  var R_PRINT = R_ALNUM + ' ._-@#';
+  var rInt = function (n) { return Math.floor(Math.random() * n); };
+  var rFrom = function (set) { return set.charAt(rInt(set.length || 1)); };
+  var splitTop = function (pat, sep) {
+    var out = [], buf = '', depth = 0, cls = false, esc = false;
+    for (var i = 0; i < pat.length; i++) {
+      var c = pat.charAt(i);
+      if (esc) { buf += c; esc = false; continue; }
+      if (c === '\\') { buf += c; esc = true; continue; }
+      if (c === '[') cls = true;
+      else if (c === ']') cls = false;
+      if (!cls && c === '(') depth++;
+      else if (!cls && c === ')') depth = Math.max(0, depth - 1);
+      if (!cls && depth === 0 && c === sep) { out.push(buf); buf = ''; continue; }
+      buf += c;
+    }
+    out.push(buf);
+    return out;
+  };
+  var randClass = function (cls) {
+    var neg = cls.charAt(0) === '^';
+    if (neg) cls = cls.substring(1);
+    var pool = '', i = 0;
+    while (i < cls.length) {
+      var c = cls.charAt(i);
+      if (c === '\\' && i + 1 < cls.length) {
+        var e = cls.charAt(++i);
+        if (e === 'd') pool += R_DIGIT;
+        else if (e === 'w') pool += R_ALNUM + '_';
+        else if (e === 's') pool += ' ';
+        else pool += e;
+        i++; continue;
+      }
+      if (i + 2 < cls.length && cls.charAt(i + 1) === '-' && cls.charAt(i + 2) !== ']') {
+        var a = c.charCodeAt(0), b = cls.charCodeAt(i + 2);
+        if (b >= a && b - a < 256) {
+          for (var k = a; k <= b; k++) pool += String.fromCharCode(k);
+        } else { pool += c; }
+        i += 3; continue;
+      }
+      pool += c;
+      i++;
+    }
+    if (!pool) pool = ' ';
+    if (!neg) return rFrom(pool);
+    for (var t = 0; t < 200; t++) {
+      var ch = rFrom(R_PRINT + '~!%&*+=/:;,?');
+      var ok = false;
+      try { ok = new RegExp('^[' + cls + ']$').test(ch); } catch (x) { ok = false; }
+      if (!ok) return ch;
+    }
+    return 'a';
+  };
+  var genSeq = function (seq) {
+    var out = '';
+    for (var i = 0; i < seq.length; i++) {
+      var c = seq.charAt(i), atom = '';
+      if (c === '(') {
+        var depth = 1, j = i + 1, inner = '';
+        for (; j < seq.length; j++) {
+          var d = seq.charAt(j);
+          if (d === '\\') { inner += d + seq.charAt(++j); continue; }
+          if (d === '(') depth++;
+          else if (d === ')') { depth--; if (depth === 0) break; }
+          inner += d;
+        }
+        if (inner.charAt(0) === '?' && (inner.charAt(1) === ':' || inner.charAt(1) === '=' || inner.charAt(1) === '!')) {
+          atom = (inner.charAt(1) === ':') ? genSeq(inner.substring(2)) : '';
+        } else {
+          atom = genRegexStr(inner);
+        }
+        i = j;
+      } else if (c === '[') {
+        var k = i + 1, cls = '';
+        for (; k < seq.length; k++) {
+          var q = seq.charAt(k);
+          if (q === '\\') { cls += q + seq.charAt(++k); continue; }
+          if (q === ']') break;
+          cls += q;
+        }
+        atom = randClass(cls || ' ');
+        i = k;
+      } else if (c === '\\') {
+        i++;
+        var e = seq.charAt(i);
+        if (e === 'd') atom = rFrom(R_DIGIT);
+        else if (e === 'D') atom = rFrom(R_ALNUM + ' ._-');
+        else if (e === 'w') atom = rFrom(R_ALNUM + '_');
+        else if (e === 'W') atom = rFrom(' .-@#');
+        else if (e === 's') atom = ' ';
+        else if (e === 'S') atom = rFrom(R_ALNUM);
+        else if (e === 't') atom = '\t';
+        else if (e === 'n') atom = '\n';
+        else if (e === 'r') atom = '\r';
+        else atom = e;
+      } else if (c === '^' || c === '$') {
+        atom = '';
+      } else if (c === '.') {
+        atom = rFrom(R_ALNUM);
+      } else if (c === '*' || c === '+' || c === '?' || c === '{' || c === '}') {
+        atom = c;
+      } else {
+        atom = c;
+      }
+      /* 量词：只作用在前一个原子 */
+      var min = 1, max = 1;
+      var n = seq.charAt(i + 1);
+      if (n === '*') { min = 0; max = 3; i++; }
+      else if (n === '+') { min = 1; max = 3; i++; }
+      else if (n === '?') { min = 0; max = 1; i++; }
+      else if (n === '{') {
+        var close = seq.indexOf('}', i + 2);
+        if (close > 0) {
+          var body = seq.substring(i + 2, close);
+          var mm = body.split(',');
+          min = parseInt(mm[0], 10); if (!isFinite(min)) min = 1;
+          if (mm.length === 1) max = min;
+          else {
+            max = parseInt(mm[1], 10);
+            if (!isFinite(max)) max = min + 3;
+          }
+          if (max < min) max = min;
+          if (max > min + 6) max = min + 6;
+          i = close;
+        }
+      }
+      var times = min + rInt(Math.max(1, max - min + 1));
+      for (var t2 = 0; t2 < times; t2++) out += atom;
+    }
+    return out;
+  };
+  function genRegexStr(pat) {
+    pat = String(pat == null ? '' : pat);
+    var alts = splitTop(pat, '|');
+    var one = alts.length > 1 ? alts[rInt(alts.length)] : alts[0];
+    return genSeq(one);
+  }
+  var genRegex = function (pat) { return genRegexStr(pat); };
+
   window.AB = {
-    __version: '4.14.57',
+    __version: '4.14.93',
     find: q,
     all: function (sel) { try { return Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { return []; } },
     count: function (sel) { return this.all(sel).length; },
@@ -190,11 +375,31 @@
       return waitFor(function () { return q(sel); }, timeout).catch(function (e) { throw new Error('元素未找到 ' + sel + '（' + e.message + '）'); });
     },
 
-    waitText: function (txt, timeout) {
+    waitText: function (txt, timeout, before, after) {
+      var self = this;
       return waitFor(function () {
-        var b = document.body;
-        return (b && (b.innerText || '').indexOf(txt) >= 0) ? txt : null;
+        return self.hasText(txt, before, after) ? txt : null;
       }, timeout || 15000).catch(function (e) { throw new Error('文字未出现：' + txt); });
+    },
+
+    /** 页面文字是否出现：统一空白，支持「在...之后 / 在...之前」范围 */
+    hasText: function (txt, before, after) {
+      var key = norm(txt);
+      if (!key) return false;
+      var body = (document.body && (document.body.innerText || document.body.textContent)) || '';
+      var text = norm(body);
+      var b = norm(before), a = norm(after);
+      if (b) {
+        var bi = text.indexOf(b);
+        if (bi < 0) return false;
+        text = text.substring(bi + b.length);
+      }
+      if (a) {
+        var ai = text.indexOf(a);
+        if (ai < 0) return false;
+        text = text.substring(0, ai);
+      }
+      return text.indexOf(key) >= 0;
     },
 
     findText: function (text, exact, idx, before, after) {
@@ -281,7 +486,7 @@
     },
 
     /** 多输入框提交：values 每项填一个输入框；btnText 非空则点这段文字；否则走表单提交/回车 */
-    submitMulti: function (values, btnText, idx, isRegex, compat) {
+    submitMulti: function (values, btnText, idx, isRegex, compat, keep, nativeIdx) {
       var inputs = this.all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').filter(visible);
       if (!inputs.length) throw new Error('页面中没有输入框');
       var start = null;
@@ -293,30 +498,35 @@
         var pos = parseInt(window.__AB_INPUT_POS || 0, 10);
         if (!isFinite(pos) || pos < 0 || pos >= inputs.length) pos = 0;
         start = pos;
-        // 若该位置已被本流程填过同值，跳过重复
       }
-      var filled = 0;
+      var filled = 0, lastTarget = null, maxPos = start;
       for (var i = 0; i < values.length; i++) {
-        var el = inputs[start + i];
-        if (!el) break;
+        var at = (nativeIdx && nativeIdx.length > i) ? nativeIdx[i] : (start + i);
+        var el = inputs[at];
+        if (!el) continue;
         var v = values[i];
-        if (v === null || (v + '').replace(/\s/g, '') === '') continue;
-        if (isRegex) v = this.regexValue(v);
-        if (v === null) continue;
+        var empty = (v === null || (v + '').replace(/\s/g, '') === '');
+        if (empty) {
+          /* 勾「输入空以当前值提交」= 保留页面旧值；不勾 = 明确清空，不能沿用旧值 */
+          if (!keep) nativeSet(el, '');
+          lastTarget = el;
+          if (at > maxPos) maxPos = at;
+          continue;
+        }
+        if (isRegex) {
+          v = this.regexValue(v);
+          if (v === null || v === '') throw new Error('正则生成失败：' + values[i]);
+        }
         nativeSet(el, v);
         filled++;
+        lastTarget = el;
+        if (at > maxPos) maxPos = at;
         var j = 0;
         while (!(el.value + '').replace(/\s/g, '') && j < 3) { nativeSet(el, v); j++; }
       }
-      window.__AB_INPUT_POS = Math.min(start + filled, inputs.length);
-      var last = inputs[Math.min(start + values.length - 1, inputs.length - 1)] || inputs[start] || inputs[0];
-      // 还有空着的输入框就不点提交，等后面的脚本陆续填完再提交
-      var stillEmpty = 0;
-      for (var ke = 0; ke < inputs.length; ke++) {
-        var ve = inputs[ke].value === undefined ? '' : String(inputs[ke].value);
-        if (ve.replace(/\s/g, '') === '') stillEmpty++;
-      }
-      if (stillEmpty > 0 && !btnText) return true;
+      window.__AB_INPUT_POS = Math.min(maxPos + 1, inputs.length);
+      var last = lastTarget || inputs[Math.min(start, inputs.length - 1)] || inputs[0];
+      /* 不再因为「表单里还有空输入框」提前 return：账号/密码/验证码只填两项也必须能提交 */
       var self = this;
       return sleepGate(150).then(function () {
         if (btnText) {
@@ -364,16 +574,9 @@
       });
     },
 
+    /** 「输入为正则」：按正则生成一个随机匹配串（不是去页面里搜） */
     regexValue: function (pat) {
-      try {
-        var re = new RegExp(pat);
-        var txt = (document.body && (document.body.innerText || document.body.textContent)) || '';
-        var m = re.exec(txt);
-        if (!m) return null;
-        return m.length > 1 && m[1] !== undefined ? m[1] : m[0];
-      } catch (e) {
-        return pat;
-      }
+      try { return genRegex(String(pat)); } catch (e) { return null; }
     },
 
     /** 网页文字替换：把页面上第 idx 个（留空为全部）oldTxt 换成 newTxt */
@@ -390,33 +593,34 @@
         if (t.indexOf(oldTxt) >= 0) targets.push(el);
       }
       if (!targets.length) throw new Error('页面上没有找到「' + oldTxt + '」');
-      var list = targets;
-      var n = parseInt(idx, 10);
-      if (isFinite(n) && n > 0) list = [targets[Math.min(n - 1, targets.length - 1)]];
+      var list;
+      if (idx === null || idx === undefined || String(idx).trim() === '') {
+        list = targets;                     /* 不填 = 替换所有出现的文字 */
+      } else {
+        var n = parseInt(idx, 10);
+        if (!isFinite(n)) list = targets;
+        else if (n === 0) list = [targets[Math.floor(Math.random() * targets.length)]]; /* 0 = 随机一个 */
+        else if (n > 0) list = [targets[Math.min(n - 1, targets.length - 1)]];
+        else list = [targets[Math.max(0, targets.length + n)]];
+      }
       for (var j = 0; j < list.length; j++) {
         list[j].textContent = String(list[j].textContent).split(oldTxt).join(newTxt == null ? '' : newTxt);
       }
       return sleepGate(100).then(function () { return list.length; });
     },
 
-    /** 取「marker 之后」的第一个数字 */
-    readNumber: function (marker) {
+    /** 取「marker 之后」的第 idx 个数字；before 为范围起点「在...之前」；idx 0 随机、负数倒数 */
+    readNumber: function (marker, idx, before) {
       var body = (document.body && (document.body.innerText || document.body.textContent)) || '';
       var txt = norm(body);
-      if (marker) {
-        var i = txt.indexOf(norm(marker));
-        if (i < 0) return null;
-        txt = txt.substring(i + norm(marker).length);
-      }
-      var m = /-?\d+(?:\.\d+)?/.exec(txt);
-      return m ? parseFloat(m[0]) : null;
+      return pickNumbers(txt, marker, idx, before);
     },
 
     /** 数值对比：取数值与 value 比较，成立则点 clickText */
-    compareClick: function (marker, judge, value, clickText) {
-      var n = this.readNumber(marker);
+    compareClick: function (marker, judge, value, clickText, idx, before) {
+      var n = this.readNumber(marker, idx, before);
       if (n === null) throw new Error('没有找到可对比的数值');
-      var ok = judge === 0 ? (n < value) : judge === 1 ? (n === value) : (n > value);
+      var ok = judge === 0 ? (n < value) : judge === 1 ? (Math.abs(n - value) < 1e-9) : (n > value);
       if (!ok) throw new Error('数值对比不成立（页面 ' + n + '）');
       if (clickText) return this.clickText(clickText, false, 0, '', '');
       return sleepGate(100).then(function () { return true; });
@@ -447,9 +651,9 @@
       console.log('[AB] ' + parts.join(' '));
     },
 
-    /** 逻辑脚本-数值对比：取页面第一个数字（marker 之后的数字） */
-    readNum: function (marker) {
-      try { var n = this.readNumber(marker); return n === null ? '' : n; } catch (e) { return ''; }
+    /** 逻辑脚本-数值对比：取 marker 之后的第 idx 个数字；before 为「在...之前」范围 */
+    readNum: function (marker, idx, before) {
+      try { var n = this.readNumber(marker, idx, before); return n === null ? '' : n; } catch (e) { return ''; }
     },
 
     stop: function () { window.__AB_STOP = true; },
@@ -457,27 +661,60 @@
   };
   /** 验证码：往第 idx 个输入框直接写入（idx 从 1 开始） */
   /** 验证码：自动猜「验证码输入框」是第几个（返回 1 起的序号，猜不到返回 0） */
-  window.__AB_capIndex = function () {
+  var capSelector = 'input[type=text],input[type=tel],input[type=password],input[type=number],input:not([type]),textarea';
+  var capGlobal = function () { return window.AB.all(capSelector); };
+  var capFiltered = function (behind, before) {
+    var all = capGlobal();
+    var b = norm(behind), a = norm(before);
+    if (!b && !a) return { all: all, list: all };
+    var nodes = domOrder();
+    var bi = -1, ai = nodes.length;
+    for (var i = 0; i < nodes.length; i++) {
+      var t = textOf(nodes[i]);
+      if (b && bi < 0 && t && t.indexOf(b) >= 0) bi = i;
+      if (a && ai === nodes.length && t && t.indexOf(a) >= 0) ai = i;
+    }
+    if ((b && bi < 0) || (a && ai === nodes.length)) return { all: all, list: [] };
+    var list = [];
+    for (var k = 0; k < all.length; k++) {
+      var el = all[k];
+      var pos = -1;
+      for (var j = 0; j < nodes.length; j++) if (nodes[j] === el) { pos = j; break; }
+      if (pos > bi && pos < ai) list.push(el);
+    }
+    return { all: all, list: list };
+  };
+  /* 原版「输入框在...之后/之前」+「输入框多个筛选」：返回全局第几个输入框（1 起） */
+  window.__AB_capRange = function (behind, before, nth) {
     try {
-      var list = window.AB.all('input[type=text],input[type=tel],input[type=password],input[type=number],input:not([type]),textarea');
-      var i, el, meta;
+      var fr = capFiltered(behind, before);
+      var list = fr.list;
+      if (!list.length) return 0;
+      var n = parseInt(nth, 10);
+      if (!isFinite(n) || n === 0) n = 1;
+      var el = n > 0 ? list[Math.min(n - 1, list.length - 1)] : list[Math.max(0, list.length + n)];
+      return fr.all.indexOf(el) + 1;
+    } catch (e) { return 0; }
+  };
+  window.__AB_capIndex = function (behind, before) {
+    try {
+      var fr = capFiltered(behind, before);
+      var list = fr.list, i, el, meta;
       for (i = 0; i < list.length; i++) {
         el = list[i];
         meta = (el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('autocomplete') || '');
-        if (/code|captcha|verify|vcode|yzm|checkcode|验证码|校验码/i.test(meta)) return i + 1;
+        if (/code|captcha|verify|vcode|yzm|checkcode|验证码|校验码/i.test(meta)) return fr.all.indexOf(el) + 1;
       }
-      // 退而求其次：密码框之后第一个文本输入框（绝大多数站点验证码紧跟密码）
       var p = -1;
       for (i = 0; i < list.length; i++) if ((list[i].type || '').toLowerCase() === 'password') { p = i; break; }
       if (p >= 0) {
         for (i = p + 1; i < list.length; i++) {
-          if ((list[i].type || '').toLowerCase() !== 'password') return i + 1;
+          if ((list[i].type || '').toLowerCase() !== 'password') return fr.all.indexOf(list[i]) + 1;
         }
       }
       return 0;
     } catch (e) { return 0; }
-  };
-  window.__AB_fill = function (idx, val) {
+  };  window.__AB_fill = function (idx, val) {
     try {
       var list = window.AB.all('input[type=text],input[type=tel],input[type=password],input[type=number],input:not([type]),textarea');
       var el = list[Math.max(0, (parseInt(idx || 1, 10) - 1))];

@@ -216,6 +216,38 @@ public class ScriptStore {
         } catch (Exception ignored) { }
     }
 
+    private static void putIfEmptyInt(JSONObject s, String key, int v) {
+        try {
+            if (v == 0) return;
+            if (s.optInt(key, 0) == 0) s.put(key, v);
+        } catch (Exception ignored) { }
+    }
+
+    /**
+     * 原版的「执行延迟 + 时间单位」转成本版内部毫秒。
+     * 原版 time_units 顺序是 毫秒/秒/分钟，JSON 里可能存中文，也可能存 0/1/2。
+     */
+    private static int originalDelayMs(JSONObject s) {
+        String raw = firstOf(s, "执行延迟", "单独延迟", "延时", "延迟");
+        if (raw.length() == 0) return -1;
+        double v;
+        try {
+            v = Double.parseDouble(raw.replaceAll("[^0-9.\\-]", ""));
+        } catch (Exception e) {
+            return -1;
+        }
+        if (v < 0) v = 0;
+        String u = firstOf(s, "时间单位", "单位");
+        long mult = 1L;
+        /* 必须先判断“毫秒”：中文“毫秒”本身就包含“秒”字，原来会误乘 1000 */
+        if (u.contains("毫秒") || u.trim().equals("0")) mult = 1L;
+        else if (u.contains("秒") || u.trim().equals("1")) mult = 1000L;
+        else if (u.contains("分") || u.trim().equals("2")) mult = 60000L;
+        long ms = (long) (v * mult);
+        if (ms > Integer.MAX_VALUE) ms = Integer.MAX_VALUE;
+        return (int) ms;
+    }
+
     /** 依次取第一个非空字段，兼容原版中文名、本版字段名与旧别名 */
     private static String firstOf(JSONObject s, String... keys) {
         if (keys == null) return "";
@@ -233,6 +265,20 @@ public class ScriptStore {
                 || t.equals("启用") || t.equals("勾选") || t.equals("yes");
     }
 
+    /** 原版「数值判断」可能是纯数字，也可能是 小于|5、大于等于? 等复合串，统一拆成运算符+数字 */
+    private static int judgePos(String v) {
+        if (v == null) return -1;
+        String t = v.trim();
+        if (t.equals("0") || t.contains("小于") || t.contains("<")) return 0;
+        if (t.equals("1") || t.contains("等于") || t.contains("=")) return 1;
+        if (t.equals("2") || t.contains("大于") || t.contains(">")) return 2;
+        return -1;
+    }
+
+    private static String judgeLabel(int p) {
+        return p == 1 ? "等于" : (p == 2 ? "大于" : "小于");
+    }
+
     /** 把外来脚本步骤补齐成 App 认的字段结构 */
     public static void normalizeStep(JSONObject s) {
         try {
@@ -241,6 +287,63 @@ public class ScriptStore {
             if (t.length() == 0) t = s.optString("类型", "");
             if (t.length() == 0) t = s.optString("脚本类型", "");
             s.put("type", normalizeType(t));
+
+            /* 原版序列化的是“本地化字段名”，不是资源名：
+               在...之后 / 在...之前 / 完全匹配点击 / 输入框在...之后 / 输入框1..9 / 执行延迟+时间单位。
+               4.14.92 只认了“前置文/后置文”等别名，原版 JSON 导入后这些字段全是空的，这里先落地。 */
+            String behindCn = firstOf(s, "在...之后", "在…之后", "在...后", "在…后");
+            if (behindCn.length() > 0) {
+                putIfEmpty(s, "text_behind", behindCn);
+                putIfEmpty(s, "before", behindCn);
+            }
+            String beforeCn = firstOf(s, "在...之前", "在…之前", "在...前", "在…前");
+            if (beforeCn.length() > 0) {
+                putIfEmpty(s, "text_before", beforeCn);
+                putIfEmpty(s, "after", beforeCn);
+            }
+            String behindInput = firstOf(s, "输入框在...之后", "输入框在…之后", "text_behind_input");
+            if (behindInput.length() > 0) putIfEmpty(s, "in_behind", behindInput);
+            String beforeInput = firstOf(s, "输入框在...之前", "输入框在…之前", "text_before_input");
+            if (beforeInput.length() > 0) putIfEmpty(s, "in_before", beforeInput);
+
+            int multi = s.optInt("多个筛选", 0);
+            if (multi == 0) multi = s.optInt("第几个", 0);
+            putIfEmptyInt(s, "appear_num", multi);
+            putIfEmptyInt(s, "index", multi);
+            /* 文字替换的「多个筛选」0 是“随机一个”，不能因为 0 被当成默认值丢掉 */
+            if (T_TEXT_REPLACE.equals(normalizeType(t))) {
+                String mr = firstOf(s, "多个筛选", "第几个");
+                if (mr.length() > 0) s.put("appear_num", mr);
+            }
+
+            if (s.optBoolean("完全匹配点击", false)) s.put("exact", true);
+            else if (truthy(s.optString("完全匹配点击", ""))) s.put("exact", true);
+
+            if (s.optInt("delay", 0) == 0) {
+                int od = originalDelayMs(s);
+                if (od >= 0) s.put("delay", od);
+            }
+
+            /* 原版输入框是动态行，序列化成 输入框1、输入框2……，不是 inputlist 一整段 */
+            if (T_SUBMIT.equals(normalizeType(t)) && s.optString("inputlist", "").trim().length() == 0) {
+                StringBuilder ib = new StringBuilder();
+                for (int k = 1; k <= 20; k++) {
+                    String one = s.optString("输入框" + k, "");
+                    if (one.length() == 0 && k > 1) {
+                        boolean anyLater = false;
+                        for (int j = k + 1; j <= 20; j++) {
+                            if (s.optString("输入框" + j, "").length() > 0) { anyLater = true; break; }
+                        }
+                        if (!anyLater) break;
+                    }
+                    if (ib.length() > 0) ib.append('\n');
+                    ib.append(one);
+                }
+                if (ib.length() > 0) {
+                    s.put("inputlist", ib.toString());
+                    s.put("param", ib.toString());
+                }
+            }
 
             if (s.optString("param", "").length() == 0) {
                 String alt = s.optString("text", "");
@@ -285,11 +388,11 @@ public class ScriptStore {
                 if (s.optString("btn", "").length() == 0) s.put("btn", s.optString("but_str", s.optString("按钮文字", s.optString("按钮", ""))));
                 if (s.optInt("index", 0) == 0 && s.optInt("appear_num", 0) != 0) s.put("index", s.optInt("appear_num", 0));
                 if (!s.has("regex")) {
-                    String rg = s.optString("input_reg_transform", "").trim().toLowerCase();
+                    String rg = firstOf(s, "输入为正则", "input_reg_transform").toLowerCase();
                     s.put("regex", rg.equals("1") || rg.equals("true") || rg.equals("是"));
                 }
                 if (!s.has("keep")) {
-                    String ke = s.optString("input_empty_as_default", "").trim().toLowerCase();
+                    String ke = firstOf(s, "输入空以当前值提交", "input_empty_as_default").toLowerCase();
                     s.put("keep", ke.equals("1") || ke.equals("true") || ke.equals("是"));
                 }
             }
@@ -308,9 +411,45 @@ public class ScriptStore {
                 putIfEmpty(s, "run_false", firstOf(s, "未到时间后执行", "时间之前则执行", "before_time", "run_false"));
             }
             if (T_LOGIC_NUM.equals(ty) || T_COMPARE_NUM.equals(ty)) {
-                putIfEmpty(s, "compare_num_judge", firstOf(s, "数值判断", "判断", "compare_num_judge", "judge"));
+                String jv = firstOf(s, "数值判断", "判断", "compare_num_judge", "judge");
+                String jp = firstOf(s, "数值判断方式", "compare_num_judge_pos");
+                if (jv.length() > 0) {
+                    /* 兼容 小于|5 / 大于:10 / 5,大于 三种常见写法；纯数字就原样保留 */
+                    String[] parts = jv.split("[|,，:：]");
+                    String num = "", op = "";
+                    for (String one : parts) {
+                        String x = one.trim();
+                        if (x.length() == 0) continue;
+                        if (judgePos(x) >= 0 && !x.matches("^-?\\d+(\\.\\d+)?$")) op = x;
+                        else if (x.matches("^-?\\d+(\\.\\d+)?$")) num = x;
+                        else if (op.length() == 0 && judgePos(x) >= 0) op = x;
+                        else if (num.length() == 0) num = x;
+                    }
+                    if (num.length() == 0) {
+                        for (String one : parts) {
+                            String x = one.replaceAll("[^0-9.\\-]", "").trim();
+                            if (x.length() > 0) { num = x; break; }
+                        }
+                    }
+                    if (num.length() > 0) {
+                        if (s.optString("compare_num_judge", "").length() == 0) s.put("compare_num_judge", num);
+                    }
+                    if (op.length() > 0 && s.optInt("compare_num_judge_pos", -1) < 0) {
+                        int p0 = judgePos(op);
+                        if (p0 >= 0) s.put("compare_num_judge_pos", p0);
+                    }
+                }
+                if (jp.length() > 0 && s.optInt("compare_num_judge_pos", -1) < 0) {
+                    int p1 = judgePos(jp);
+                    if (p1 >= 0) s.put("compare_num_judge_pos", p1);
+                }
+                if (s.optString("compare_num_judge", "").length() == 0) {
+                    String x = jv.replaceAll("[^0-9.\\-]", "").trim();
+                    if (x.length() > 0) s.put("compare_num_judge", x);
+                }
                 putIfEmpty(s, "text_behind", firstOf(s, "前置文", "前置文字", "text_behind", "before"));
                 putIfEmpty(s, "text_before", firstOf(s, "后置文", "后置文字", "text_before", "after"));
+                putIfEmptyInt(s, "appear_num", s.optInt("多个筛选", s.optInt("第几个", 0)));
             }
             if (T_LOGIC_NUM.equals(ty)) {
                 putIfEmpty(s, "run_true", firstOf(s, "成立则执行", "正确则执行", "run_true"));
@@ -613,33 +752,50 @@ public class ScriptStore {
             o.put("脚本类型", label);
 
             int idx = s.optInt("index", 0);
-            if (idx != 0) o.put("多个筛选", idx);
-            if (s.optBoolean("exact", false)) o.put("是否精确", true);
+            if (idx == 0) idx = s.optInt("appear_num", 0);
+            if (T_TEXT_REPLACE.equals(type)) {
+                /* 文字替换的 0 = 随机一个、不填 = 全部替换，必须保留原值 */
+                String an = s.optString("appear_num", "").trim();
+                if (an.length() > 0) o.put("多个筛选", an);
+            } else if (idx != 0) {
+                o.put("多个筛选", idx);
+            }
             int dly = s.optInt("delay", 0);
-            if (dly > 0 && !T_SLEEP.equals(type)) o.put("单独延迟", dly);
+            if (dly > 0) {
+                o.put("执行延迟", dly);
+                o.put("时间单位", "毫秒");
+            }
             int repX = s.optInt("repeat", 0);
             if (repX > 1) o.put("重复次数", repX);
             int limX = s.optInt("limit", 0);
             if (limX > 0) o.put("限制次数", limX);
 
+            String bf = s.optString("before", s.optString("text_behind", ""));
+            String af = s.optString("after", s.optString("text_before", ""));
+            if (bf.length() > 0) o.put("在...之后", bf);
+            if (af.length() > 0) o.put("在...之前", af);
+
             if (T_CLICK_TEXT.equals(type)) {
                 o.put("点击文字", s.optString("text_clicked", s.optString("param", "")));
+                if (s.optBoolean("exact", false)) o.put("完全匹配点击", true);
             } else if (T_SUBMIT.equals(type)) {
                 String list = s.optString("inputlist", s.optString("param", ""));
                 String[] vals = list.split("\n");
-                for (int k = 0; k < vals.length && k < 9; k++) {
+                for (int k = 0; k < vals.length && k < 20; k++) {
                     o.put("输入框" + (k + 1), vals[k]);
                 }
                 String btn = s.optString("but_str", s.optString("btn", ""));
                 if (btn.length() > 0) o.put("按钮文字", btn);
+                if (s.optBoolean("regex", false)) o.put("输入为正则", true);
+                if (s.optBoolean("keep", false)) o.put("输入空以当前值提交", true);
             } else if (T_GOTO.equals(type)) {
                 o.put("网址", s.optString("enter_site", s.optString("param", "")));
             } else if (T_SLEEP.equals(type)) {
-                int ms = dly > 0 ? dly : 0;
-                if (ms == 0) {
+                if (dly <= 0) {
+                    int ms = 0;
                     try { ms = Integer.parseInt(s.optString("param", "0").trim()); } catch (Exception ignored) { }
+                    if (ms > 0) { o.put("执行延迟", ms); o.put("时间单位", "毫秒"); }
                 }
-                o.put("延时", ms);
             } else if (T_NEW_WINDOW.equals(type)) {
                 o.put("网址", s.optString("enter_site", s.optString("param", "")));
                 o.put("窗口名称", s.optString("window_name", ""));
@@ -677,12 +833,16 @@ public class ScriptStore {
                 if (fa.length() > 0) o.put("未到时间后执行", fa);
             } else if (T_LOGIC_NUM.equals(type)) {
                 o.put("数值判断", s.optString("compare_num_judge", ""));
+                o.put("数值判断方式", judgeLabel(s.optInt("compare_num_judge_pos", 0)));
+                int an = s.optInt("appear_num", 0);
+                if (an != 0) o.put("多个筛选", an);
                 String tr = s.optString("run_true", "");
                 String fa = s.optString("run_false", "");
                 if (tr.length() > 0) o.put("成立则执行", tr);
                 if (fa.length() > 0) o.put("不成立则执行", fa);
             } else if (T_COMPARE_NUM.equals(type)) {
                 o.put("数值判断", s.optString("compare_num_judge", ""));
+                o.put("数值判断方式", judgeLabel(s.optInt("compare_num_judge_pos", 0)));
                 o.put("点击文字", s.optString("text_clicked", s.optString("param", "")));
             } else if (T_CAPTCHA.equals(type)) {
                 int ai = s.optInt("appear_num", 0);
@@ -691,8 +851,8 @@ public class ScriptStore {
                 if (aii != 0) o.put("输入框多个筛选", aii);
                 String ib = s.optString("in_behind", "");
                 String ia = s.optString("in_before", "");
-                if (ib.length() > 0) o.put("输入框之前", ib);
-                if (ia.length() > 0) o.put("输入框之后", ia);
+                if (ib.length() > 0) o.put("输入框在...之后", ib);
+                if (ia.length() > 0) o.put("输入框在...之前", ia);
             } else if (T_PAUSE.equals(type)) {
                 if (s.optBoolean("finish_notice", false)) o.put("执行完成提醒", true);
             } else if (T_CONTROL.equals(type)) {
@@ -713,10 +873,10 @@ public class ScriptStore {
 
             String w = s.optString("wait", "");
             if (w.length() > 0) o.put("出现文字", w);
-            String bf = s.optString("before", "");
-            if (bf.length() > 0) o.put("前置文", bf);
-            String af = s.optString("after", "");
-            if (af.length() > 0) o.put("后置文", af);
+            String bf2 = s.optString("before", "");
+            if (bf2.length() > 0) o.put("前置文", bf2);
+            String af2 = s.optString("after", "");
+            if (af2.length() > 0) o.put("后置文", af2);
         } catch (Exception ignored) { }
         return o;
     }
