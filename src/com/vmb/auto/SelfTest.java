@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import java.util.HashSet;
 
 /**
- * 4.14.94 脚本兼容自检：不联网、不执行网页动作，只把“导入 → 归一 → 导出 → 再导入”跑一遍。
+ * 4.14.95 脚本兼容自检：不联网、不执行网页动作，只把“导入 → 归一 → 导出 → 再导入”跑一遍。
  * 目的是在真机上直接看见哪一类原版脚本还会丢字段，而不是靠人一条条点。
  */
 public class SelfTest {
@@ -36,6 +36,9 @@ public class SelfTest {
 
         section("全局变量替换");
         checkVars();
+
+        section("窗口标识池");
+        checkUaPool();
 
         long ms = System.currentTimeMillis() - t0;
         StringBuilder head = new StringBuilder();
@@ -342,6 +345,15 @@ public class SelfTest {
 
         if (body.equals(ScriptStore.unwrapPack(body))) ok("明文包原样通过");
         else no("明文包原样通过", "明文被改动");
+    }
+
+    private static void checkUaPool() {
+        int size = MainActivity.windowUaPoolSize();
+        int dup = MainActivity.windowUaDuplicateCount();
+        if (size >= 180) ok("窗口标识池数量：" + size);
+        else no("窗口标识池数量", "只有 " + size + " 个，低于基线 180");
+        if (dup == 0) ok("窗口标识池无重复");
+        else no("窗口标识池无重复", "有 " + dup + " 个重复 UA");
     }
 
     private static void checkVars() throws RuntimeException {

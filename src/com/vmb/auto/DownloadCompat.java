@@ -31,12 +31,25 @@ public final class DownloadCompat {
             try {
                 DownloadManager.Request r = factory.build();
                 r.setNotificationVisibility(levels[i]);
+                /* 部分 ROM 在 API 29+ 仍会校验这个旧开关；失败不影响任务，忽略即可 */
+                try { r.setVisibleInDownloadsUi(true); } catch (Throwable ignored) { }
                 return dm.enqueue(r);
             } catch (RuntimeException e) {
+                /* 只对“通知可见性”类的异常回退。URL/目录/权限错误回退也没用，
+                   直接抛出，避免同一个坏请求被重复提交两次。 */
+                if (!isVisibilityIssue(e)) throw e;
                 last = e;
             }
         }
         if (last != null) throw last;
         throw new IllegalStateException("下载任务创建失败");
+    }
+
+    private static boolean isVisibilityIssue(RuntimeException e) {
+        if (e == null) return false;
+        String m = e.getMessage();
+        if (m == null) return false;
+        String low = m.toLowerCase();
+        return low.contains("visibility") || low.contains("invalid value for visibility");
     }
 }
