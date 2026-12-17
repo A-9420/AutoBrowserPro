@@ -7367,6 +7367,35 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 4.14.92：脚本兼容自检，全部离线跑，不执行任何网页动作 */
+    private void showSelfTest() {
+        final String report = SelfTest.runReport();
+        TextView tv = new TextView(this);
+        tv.setText(report);
+        tv.setTextSize(10.5f);
+        tv.setTextColor(0xFFE8EDF4);
+        tv.setTextIsSelectable(true);
+        try { tv.setTypeface(android.graphics.Typeface.MONOSPACE); } catch (Throwable ignored) { }
+        tv.setPadding(dp(12), dp(10), dp(12), dp(10));
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(0xFF202020);
+        sv.addView(tv, new ScrollView.LayoutParams(-1, -2));
+        int h = getResources().getDisplayMetrics().heightPixels;
+        sv.setLayoutParams(new LinearLayout.LayoutParams(-1, (int) (h * 0.62f)));
+        darkDialog("脚本兼容自检", sv, new String[] { "复制结果", "关闭" }, new Runnable[] {
+                new Runnable() {
+                    public void run() {
+                        try {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("脚本兼容自检", report));
+                            Toast.makeText(MainActivity.this, "自检结果已复制", Toast.LENGTH_SHORT).show();
+                        } catch (Throwable ignored) { }
+                    }
+                }, null
+        });
+        logMsg("（脚本兼容自检）" + (SelfTest.failCount() == 0 ? "ALL PASS" : SelfTest.failCount() + " 项失败"));
+    }
+
     private void sizeOfDel(java.io.File f) {
         if (f == null) return;
         if (f.isDirectory()) {
@@ -7456,6 +7485,7 @@ public class MainActivity extends Activity {
             { "载入失败自动暂停", "执行中页面打不开就暂停并提示，不空跑后续步骤", "load_fail_pause", "swT", "脚本" },
             { "完整显示子脚本", "脚本列表展开逻辑脚本的分支内容", "show_sub", "swT", "脚本" },
             { "更安全脚本打包", "打包使用新格式，旧版 3.2 及以前可能打不开", "safe_pack", "swT", "脚本" },
+            { "脚本兼容自检", "导入→归一→导出回环，30 类逐项跑一遍，直接看哪类丢字段", "selftest", "act", "脚本" },
             { "窗口最大页面缓存", "每个窗口保留多少页可后退，低内存机调低", "page_cache", "val", "性能" },
             { "后台窗口冻结", "切走的空闲窗口暂停渲染与定时器，跑脚本的窗口不冻结，切回自动恢复", "freeze_bg", "swT", "性能" },
             { "历史保存天数", "超过天数的浏览历史自动清掉", "history_days", "val", "性能" },
@@ -7754,6 +7784,7 @@ public class MainActivity extends Activity {
         if ("ua".equals(key)) uaDialog();
         else if ("uacenter".equals(key)) { closeSettings(); uaCenterDialog(); }
         else if ("cookie_pool".equals(key)) { showCookiePool(); }
+        else if ("selftest".equals(key)) { showSelfTest(); }
         else if ("clear".equals(key)) {
             try {
                 web.clearCache(true);

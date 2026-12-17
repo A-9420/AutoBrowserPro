@@ -169,6 +169,14 @@ public class StepDialog {
     private static final String[][] F_CLIP = {
             { "content", "要复制的文字", "T", "1", "a" }
     };
+    /** 4.14.92：设置全局变量，每行「名字=值」，与执行引擎 T_BASE 一致 */
+    private static final String[][] F_BASE = {
+            { "param", "全局变量（每行 名字=值）", "M", "1", "a" }
+    };
+    /** 等待文字出现：只需要一个目标文字 */
+    private static final String[][] F_WAIT = {
+            { "param", "等待出现的文字", "T", "1", "a" }
+    };
 
     /** 类型顺序与原版一致；第 3 列是字段表代号 */
     private static final String[][] TYPES = {
@@ -199,7 +207,10 @@ public class StepDialog {
             { ScriptStore.T_JS, "执行JavaScript", "js" },
             { ScriptStore.T_RAND_SLEEP, "随机延时", "rs" },
             { ScriptStore.T_CLOSE_WIN, "关闭当前窗口", "d" },
-            { ScriptStore.T_CLIP, "复制文字到剪贴板", "cp" }
+            { ScriptStore.T_CLIP, "复制文字到剪贴板", "cp" },
+            { ScriptStore.T_CLOSE_WIN, "关闭当前窗口", "d" },
+            { ScriptStore.T_BASE, "设置全局变量", "b" },
+            { ScriptStore.T_WAIT_TEXT, "等待文字出现", "w" }
     };
 
     private static final String[] TYPE_LABELS = new String[TYPES.length];
@@ -232,6 +243,8 @@ public class StepDialog {
         if ("js".equals(spec)) return F_JS;
         if ("rs".equals(spec)) return F_RAND_SLEEP;
         if ("cp".equals(spec)) return F_CLIP;
+        if ("b".equals(spec)) return F_BASE;
+        if ("w".equals(spec)) return F_WAIT;
         if ("pz".equals(spec) || "st".equals(spec)) return F_PAUSE_ROW;
         return F_DELAY_ONLY;
     }
@@ -1275,7 +1288,9 @@ public class StepDialog {
         else if (ScriptStore.T_RUN_LOCAL.equals(type)) { need = s.optString("script_name", ""); name = "本地脚本集"; }
         else if (ScriptStore.T_CHANGE_SCRIPT.equals(type)) { need = s.optString("script_name", ""); name = "替换脚本集"; }
         else if (ScriptStore.T_COMPARE_NUM.equals(type)) { need = s.optString("text_clicked", "").isEmpty() ? "" : "ok"; name = "点击文字"; }
-        else if (ScriptStore.T_LOGIC_NUM.equals(type) || ScriptStore.T_CAPTCHA.equals(type)) { need = "ok"; }
+        else if (ScriptStore.T_LOGIC_NUM.equals(type) || ScriptStore.T_CAPTCHA.equals(type) || ScriptStore.T_BASE.equals(type)) { need = "ok"; }
+        if (ScriptStore.T_BASE.equals(type)) { need = s.optString("param", ""); name = "全局变量"; }
+        if (ScriptStore.T_WAIT_TEXT.equals(type)) { need = s.optString("param", ""); name = "等待文字"; }
         // 必填校验：原来 need/name 只算不用，空字段也能直接存进去
         if (need != null && need.trim().length() == 0) {
             Toast.makeText(act, "「" + name + "」不能为空，填好再确定", Toast.LENGTH_SHORT).show();
@@ -1329,6 +1344,8 @@ public class StepDialog {
             s.put("index", s.optInt("appear_num", 0));
             s.put("before", s.optString("text_behind", ""));
             s.put("after", s.optString("text_before", ""));
+        } else if (ScriptStore.T_BASE.equals(type)) {
+            /* 全局变量整段就是 param，绝不能被下面的通用兜底清空 */
         } else {
             s.put("param", s.optString("text_clicked", s.optString("old_text", s.optString("content", ""))));
         }
