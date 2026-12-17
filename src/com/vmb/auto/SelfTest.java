@@ -81,6 +81,17 @@ public class SelfTest {
             if (ScriptStore.infoOf(t).length() == 0) no("类型有说明：" + t, "infoOf 为空");
         }
         ok("共 " + ScriptStore.TYPES.length + " 类，key / 显示名 / 说明均齐全且唯一");
+
+        String[] ek = StepDialog.typeKeys();
+        if (ek.length != ScriptStore.TYPES.length) {
+            no("编辑器类型数量", "编辑器 " + ek.length + " 项，类型表 " + ScriptStore.TYPES.length + " 项（多了重复项）");
+        } else {
+            HashSet<String> ekeys = new HashSet<String>();
+            boolean dup = false;
+            for (int i = 0; i < ek.length; i++) if (!ekeys.add(ek[i])) dup = true;
+            if (dup) no("编辑器类型不重复", "typeKeys 里存在重复 key");
+            else ok("编辑器 " + ek.length + " 项与类型表一一对应，无重复");
+        }
     }
 
     private static void checkOriginalLabels() {
@@ -130,6 +141,8 @@ public class SelfTest {
         String type;
         String key;
         String value;
+        java.util.LinkedHashMap<String, String> expects = new java.util.LinkedHashMap<String, String>();
+        java.util.ArrayList<String> mustExports = new java.util.ArrayList<String>();
 
         Case(String name, String type, String key, String value, String... kv) {
             this.name = name;
@@ -141,15 +154,26 @@ public class SelfTest {
                 for (int i = 0; i + 1 < kv.length; i += 2) step.put(kv[i], kv[i + 1]);
             } catch (Exception ignored) { }
         }
+
+        Case expect(String k, String v) { expects.put(k, v); return this; }
+        Case must(String... ks) { for (int i = 0; i < ks.length; i++) mustExports.add(ks[i]); return this; }
     }
 
     private static Case[] cases() {
         return new Case[] {
                 new Case("点击文字", ScriptStore.T_CLICK_TEXT, "text_clicked", "立即领取",
-                        "点击文字", "立即领取", "是否精确", "是", "多个筛选", "2", "单独延迟", "120",
-                        "出现文字", "结果", "前置文", "开始", "后置文", "结束"),
+                        "点击文字", "立即领取", "完全匹配点击", "是", "多个筛选", "2",
+                        "执行延迟", "120", "时间单位", "毫秒", "出现文字", "结果",
+                        "在...之后", "开始", "在...之前", "结束")
+                        .expect("exact", "true").expect("index", "2").expect("delay", "120")
+                        .expect("wait", "结果").expect("before", "开始").expect("after", "结束")
+                        .must("点击文字", "完全匹配点击", "多个筛选", "在...之后", "在...之前", "出现文字"),
                 new Case("输入框提交", ScriptStore.T_SUBMIT, "but_str", "提交",
-                        "输入框1", "13800138000", "按钮文字", "提交", "输入框多个筛选", "1"),
+                        "输入框1", "13800138000", "输入框2", "", "输入框3", "abc",
+                        "按钮文字", "提交", "多个筛选", "1", "输入为正则", "是", "输入空以当前值提交", "是")
+                        .expect("inputlist", "13800138000\n\nabc").expect("index", "1")
+                        .expect("regex", "true").expect("keep", "true")
+                        .must("输入框1", "输入框3", "按钮文字", "输入为正则", "输入空以当前值提交", "多个筛选"),
                 new Case("刷新网页", ScriptStore.T_RELOAD, "type", ScriptStore.T_RELOAD),
                 new Case("进入网址", ScriptStore.T_GOTO, "enter_site", "https://example.com/a",
                         "网址", "https://example.com/a"),
@@ -161,34 +185,54 @@ public class SelfTest {
                         "插件名", "打码插件"),
                 new Case("逻辑脚本-出现文字", ScriptStore.T_LOGIC_TEXT, "text_appear", "已登录",
                         "出现文字", "已登录", "出现后执行", "成功.zds", "未出现后执行", "重登.zds",
-                        "前置文", "欢迎", "后置文", "退出"),
+                        "在...之后", "欢迎", "在...之前", "退出")
+                        .expect("before", "欢迎").expect("after", "退出")
+                        .must("出现文字", "在...之后", "在...之前", "出现后执行", "未出现后执行"),
                 new Case("逻辑脚本-时间对比", ScriptStore.T_LOGIC_TIME, "set_time", "08:30:00",
-                        "设定时间", "08:30:00", "到时间后执行", "开始.zds", "未到时间后执行", "等待.zds"),
-                new Case("逻辑脚本-数值对比", ScriptStore.T_LOGIC_NUM, "compare_num_judge", "大于",
-                        "数值判断", "大于", "成立则执行", "买.zds", "不成立则执行", "等.zds",
-                        "前置文", "价格", "后置文", "元"),
+                        "设定时间", "08:30:00", "到时间后执行", "开始.zds", "未到时间后执行", "等待.zds")
+                        .must("设定时间", "到时间后执行", "未到时间后执行"),
+                new Case("逻辑脚本-数值对比", ScriptStore.T_LOGIC_NUM, "compare_num_judge", "5",
+                        "数值判断", "大于|5", "多个筛选", "3", "成立则执行", "买.zds",
+                        "不成立则执行", "等.zds", "在...之后", "价格", "在...之前", "元")
+                        .expect("compare_num_judge_pos", "2").expect("appear_num", "3")
+                        .expect("before", "价格").expect("after", "元")
+                        .must("数值判断", "数值判断方式", "多个筛选", "在...之后", "在...之前"),
                 new Case("验证码图片识别", ScriptStore.T_CAPTCHA, "appear_num_input", "2",
-                        "多个筛选", "1", "输入框多个筛选", "2"),
-                new Case("数值对比", ScriptStore.T_COMPARE_NUM, "compare_num_judge", "小于",
-                        "数值判断", "小于", "点击文字", "库存充足", "多个筛选", "1"),
+                        "多个筛选", "1", "输入框多个筛选", "2",
+                        "输入框在...之后", "验证码", "输入框在...之前", "提交")
+                        .expect("in_behind", "验证码").expect("in_before", "提交")
+                        .must("多个筛选", "输入框多个筛选", "输入框在...之后", "输入框在...之前"),
+                new Case("数值对比", ScriptStore.T_COMPARE_NUM, "compare_num_judge", "10",
+                        "数值判断", "小于:10", "点击文字", "库存充足", "多个筛选", "1",
+                        "在...之后", "库存")
+                        .expect("compare_num_judge_pos", "0").expect("before", "库存")
+                        .must("数值判断", "数值判断方式", "点击文字", "多个筛选", "在...之后"),
                 new Case("网页文字替换", ScriptStore.T_TEXT_REPLACE, "change_to", "已结束",
-                        "原文字", "进行中", "替换为", "已结束", "多个筛选", "0"),
+                        "原文字", "进行中", "替换为", "已结束", "多个筛选", "0")
+                        .expect("appear_num", "0")
+                        .must("原文字", "替换为", "多个筛选"),
                 new Case("脚本暂停", ScriptStore.T_PAUSE, "finish_notice", "true",
-                        "执行完成提醒", "是"),
+                        "执行完成提醒", "是").expect("finish_notice", "true"),
                 new Case("脚本停止", ScriptStore.T_STOP, "type", ScriptStore.T_STOP),
                 new Case("新建窗口并执行脚本", ScriptStore.T_NEW_WINDOW, "bund_script", "子脚本.zds",
                         "网址", "https://example.com", "窗口名称", "小号A", "绑定脚本", "子脚本.zds",
-                        "绑定后立即执行", "是", "窗口代理", "127.0.0.1:7890"),
-                new Case("延时脚本", ScriptStore.T_SLEEP, "delay", "1500", "延时", "1500"),
+                        "绑定后立即执行", "是", "窗口代理", "127.0.0.1:7890")
+                        .expect("run_now", "true").expect("window_proxy", "127.0.0.1:7890")
+                        .must("网址", "窗口名称", "绑定脚本", "绑定后立即执行", "窗口代理"),
+                new Case("延时脚本", ScriptStore.T_SLEEP, "delay", "2000", "执行延迟", "2", "时间单位", "秒")
+                        .must("执行延迟", "时间单位"),
                 new Case("网页后退", ScriptStore.T_BACK, "type", ScriptStore.T_BACK),
                 new Case("网页前进", ScriptStore.T_FORWARD, "type", ScriptStore.T_FORWARD),
-                new Case("点击图片", ScriptStore.T_CLICK_IMAGE, "appear_num", "3", "多个筛选", "3"),
+                new Case("点击图片", ScriptStore.T_CLICK_IMAGE, "appear_num", "3",
+                        "多个筛选", "3", "在...之后", "图库").expect("before", "图库")
+                        .must("多个筛选", "在...之后"),
                 new Case("脚本说明", ScriptStore.T_SCRIPT_INFO, "info", "每天 8 点跑",
                         "说明", "每天 8 点跑"),
                 new Case("通知栏提醒", ScriptStore.T_NOTICE, "content", "任务完成",
                         "提醒内容", "任务完成"),
-                new Case("控制脚本开关", ScriptStore.T_CONTROL, "fix_to", "开",
-                        "脚本序号", "3", "更改为", "1"),
+                new Case("控制脚本开关", ScriptStore.T_CONTROL, "fix_to", "1",
+                        "脚本序号", "2 5", "更改为", "1")
+                        .expect("script_sn", "2 5").must("脚本序号", "更改为"),
                 new Case("重置限制次数", ScriptStore.T_RESET_LIMIT, "type", ScriptStore.T_RESET_LIMIT),
                 new Case("执行JavaScript", ScriptStore.T_JS, "code", "AB.toast('ok')",
                         "代码", "AB.toast('ok')"),
@@ -204,6 +248,19 @@ public class SelfTest {
         };
     }
 
+    private static String fieldStr(JSONObject s, String k) {
+        if (!s.has(k)) return "";
+        Object v = s.opt(k);
+        if (v == null) return "";
+        if (v instanceof Boolean) return String.valueOf(((Boolean) v).booleanValue());
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (Math.abs(d - Math.rint(d)) < 1e-9) return String.valueOf((long) d);
+            return String.valueOf(d);
+        }
+        return String.valueOf(v);
+    }
+
     private static void checkChineseSteps() {
         Case[] cs = cases();
         int good = 0;
@@ -214,15 +271,18 @@ public class SelfTest {
                 JSONObject s = new JSONObject(c.step.toString());
                 ScriptStore.normalizeStep(s);
                 if (!c.type.equals(s.optString("type"))) why = "类型变成 " + s.optString("type");
-                else if (ScriptStore.T_RELOAD.equals(c.type) || ScriptStore.T_STOP.equals(c.type)
-                        || ScriptStore.T_BACK.equals(c.type) || ScriptStore.T_FORWARD.equals(c.type)
-                        || ScriptStore.T_RESET_LIMIT.equals(c.type) || ScriptStore.T_CLOSE_WIN.equals(c.type)) {
-                    /* 这些类型没有参数，只检查类型 */
-                } else if (s.optString(c.key, "").length() == 0) why = "字段 " + c.key + " 为空";
-                else if (c.key.equals("delay") || c.key.equals("appear_num") || c.key.equals("appear_num_input")
-                        || c.key.equals("max_ms")) {
-                    if (!c.value.equals(String.valueOf(s.optInt(c.key, -1)))) why = c.key + " 应为 " + c.value + "，实际 " + s.optInt(c.key, -1);
-                } else if (!c.value.equals(s.optString(c.key, ""))) why = c.key + " 应为「" + c.value + "」，实际「" + s.optString(c.key, "") + "」";
+                if (why == null && !c.key.equals("type") && !c.expects.containsKey(c.key)) {
+                    if (fieldStr(s, c.key).length() == 0) why = "字段 " + c.key + " 为空";
+                }
+                if (why == null) {
+                    for (java.util.Map.Entry<String, String> e : c.expects.entrySet()) {
+                        String got = fieldStr(s, e.getKey());
+                        if (!e.getValue().equals(got)) {
+                            why = e.getKey() + " 应为「" + e.getValue() + "」，实际「" + got + "」";
+                            break;
+                        }
+                    }
+                }
             } catch (Exception e) {
                 why = e.toString();
             }
@@ -246,7 +306,21 @@ public class SelfTest {
                 JSONObject back = new JSONObject(line);
                 ScriptStore.normalizeStep(back);
                 if (!c.type.equals(back.optString("type"))) why = "回环后类型 " + back.optString("type");
-                else if (!c.key.equals("type") && back.optString(c.key, "").length() == 0) why = "回环后 " + c.key + " 丢失，导出为 " + line;
+                if (why == null && !c.key.equals("type") && back.optString(c.key, "").length() == 0) {
+                    why = "回环后 " + c.key + " 丢失，导出为 " + line;
+                }
+                if (why == null) {
+                    for (int k = 0; k < c.mustExports.size(); k++) {
+                        String mk = c.mustExports.get(k);
+                        if (fieldStr(back, mk).length() == 0) { why = "回环后导出字段「" + mk + "」丢失：" + line; break; }
+                    }
+                }
+                if (why == null) {
+                    for (java.util.Map.Entry<String, String> e : c.expects.entrySet()) {
+                        String got = fieldStr(back, e.getKey());
+                        if (!e.getValue().equals(got)) { why = "回环后 " + e.getKey() + " 应为「" + e.getValue() + "」，实际「" + got + "」：" + line; break; }
+                    }
+                }
             } catch (Exception e) {
                 why = e.toString();
             }

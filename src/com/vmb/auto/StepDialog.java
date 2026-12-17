@@ -130,7 +130,7 @@ public class StepDialog {
             { "delay", "执行延迟", "D", "0", "a" },
             { "old_text", "原文字:", "T", "1", "a" },
             { "change_to", "替换为:", "T", "0", "a" },
-            { "appear_num", "第几个", "T", "0", "a" }
+            { "appear_num", "多个筛选（不填=全部替换）", "T", "", "a" }
     };
     private static final String[][] F_NEW_WINDOW = {
             { "delay", "执行延迟", "D", "0", "a" },
@@ -155,7 +155,7 @@ public class StepDialog {
     };
     private static final String[][] F_CONTROL = {
             { "delay", "执行延迟", "D", "0", "a" },
-            { "script_sn", "脚本序号", "N", "1", "a" },
+            { "script_sn", "脚本序号（可空格分隔多个）", "T", "1", "a" },
             { "fix_to", "更改为:", "T", "1", "a" }
     };
 
@@ -208,7 +208,6 @@ public class StepDialog {
             { ScriptStore.T_RAND_SLEEP, "随机延时", "rs" },
             { ScriptStore.T_CLOSE_WIN, "关闭当前窗口", "d" },
             { ScriptStore.T_CLIP, "复制文字到剪贴板", "cp" },
-            { ScriptStore.T_CLOSE_WIN, "关闭当前窗口", "d" },
             { ScriptStore.T_BASE, "设置全局变量", "b" },
             { ScriptStore.T_WAIT_TEXT, "等待文字出现", "w" }
     };
@@ -216,6 +215,13 @@ public class StepDialog {
     private static final String[] TYPE_LABELS = new String[TYPES.length];
     private static final String[] UNITS = { "毫秒", "秒", "分钟" };
     private static final String[] LEVELS = { "简易", "普通", "高级" };
+
+    /** 给自检用：编辑器实际可添加的类型 key，防止类型表重复或缺项 */
+    static String[] typeKeys() {
+        String[] out = new String[TYPES.length];
+        for (int i = 0; i < TYPES.length; i++) out[i] = TYPES[i][0];
+        return out;
+    }
     private static final String[] NUM_JUDGE = { "小于", "等于", "大于" };
 
     static {
@@ -721,6 +727,8 @@ public class StepDialog {
             } else if (ScriptStore.T_SUBMIT.equals(type)) {
                 if (o.optString("inputlist", "").length() == 0) o.put("inputlist", param);
                 if (o.optString("but_str", "").length() == 0) o.put("but_str", o.optString("btn", ""));
+                if (!o.has("input_regex")) o.put("input_regex", o.optBoolean("regex", false));
+                if (!o.has("submit_empty")) o.put("submit_empty", o.optBoolean("keep", false));
             } else if (ScriptStore.T_RUN_LOCAL.equals(type) || ScriptStore.T_CHANGE_SCRIPT.equals(type)) {
                 if (o.optString("script_name", "").length() == 0) o.put("script_name", param);
             } else if (ScriptStore.T_RUN_PLUGIN.equals(type)) {
@@ -729,8 +737,12 @@ public class StepDialog {
                 if (o.optString("enter_site", "").length() == 0) o.put("enter_site", param);
             } else if (ScriptStore.T_LOGIC_TEXT.equals(type)) {
                 if (o.optString("text_appear", "").length() == 0) o.put("text_appear", param);
-            } else if (ScriptStore.T_NOTICE.equals(type)) {
+            } else if (ScriptStore.T_NOTICE.equals(type) || ScriptStore.T_CLIP.equals(type)) {
                 if (o.optString("content", "").length() == 0) o.put("content", param);
+            } else if (ScriptStore.T_JS.equals(type)) {
+                if (o.optString("code", "").length() == 0) o.put("code", param);
+            } else if (ScriptStore.T_SCRIPT_INFO.equals(type)) {
+                if (o.optString("info", "").length() == 0) o.put("info", param);
             } else if (ScriptStore.T_TEXT_REPLACE.equals(type)) {
                 if (o.optString("old_text", "").length() == 0) o.put("old_text", param);
             }
@@ -1346,6 +1358,16 @@ public class StepDialog {
             s.put("after", s.optString("text_before", ""));
         } else if (ScriptStore.T_BASE.equals(type)) {
             /* 全局变量整段就是 param，绝不能被下面的通用兜底清空 */
+        } else if (ScriptStore.T_JS.equals(type)) {
+            s.put("param", s.optString("code", ""));
+        } else if (ScriptStore.T_NOTICE.equals(type) || ScriptStore.T_CLIP.equals(type)) {
+            s.put("param", s.optString("content", ""));
+        } else if (ScriptStore.T_SCRIPT_INFO.equals(type)) {
+            s.put("param", s.optString("info", ""));
+        } else if (ScriptStore.T_WAIT_TEXT.equals(type)) {
+            /* 等待文字字段本身就是 param */
+        } else if (ScriptStore.T_TEXT_REPLACE.equals(type)) {
+            s.put("param", s.optString("old_text", ""));
         } else {
             s.put("param", s.optString("text_clicked", s.optString("old_text", s.optString("content", ""))));
         }

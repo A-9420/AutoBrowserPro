@@ -760,7 +760,9 @@ public class MainActivity extends Activity {
         if (autoTrans) WebTranslate.warmUp();
         s.setCacheMode(fastCache ? WebSettings.LOAD_CACHE_ELSE_NETWORK : WebSettings.LOAD_DEFAULT);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setTextZoom(100);
+        /* 新窗口必须继承当前字号和「载入图片」开关，否则每开一个窗就回到 100% 并重新拉图 */
+        s.setTextZoom(getSharedPreferences("ab_ui", 0).getInt("text_zoom", 100));
+        s.setBlockNetworkImage(!getSharedPreferences("ab_ui", 0).getBoolean("load_image", true));
         vw.setVerticalScrollBarEnabled(false);
         vw.setHorizontalScrollBarEnabled(false);
         vw.setScrollbarFadingEnabled(false);
@@ -4403,6 +4405,12 @@ public class MainActivity extends Activity {
         try { stopRun(why); } finally { leaveCtx(c); }
     }
 
+    /** 当前窗口真正在跑的那份脚本配置；绑定脚本的循环/延迟/变量不能被主脚本串掉 */
+    private JSONObject cfg() {
+        RunCtx c = activeCtx;
+        return c != null && c.scriptData != null ? c.scriptData : data;
+    }
+
     /** 「执行每个脚本前执行」= 每一步前面垫一层前置脚本，展平成一个执行计划 */
     private void buildRunPlan(RunCtx c) {
         JSONArray src = c != null && c.scriptSteps != null ? c.scriptSteps : steps;
@@ -4651,7 +4659,7 @@ public class MainActivity extends Activity {
                 finishRun(failIdx >= 0 ? "试跑完成，这一步失败" : "试跑完成，这一步成功");
                 return;
             }
-            JSONArray failBox = data.optJSONArray("failSteps");
+            JSONArray failBox = cfg().optJSONArray("failSteps");
             if (!failPhaseDone && failBox != null && failBox.length() > 0
                     && steps.length() > 0 && failRound > 0 && okRound == 0) {
                 failPhaseDone = true;
@@ -4678,8 +4686,8 @@ public class MainActivity extends Activity {
             runLoopDone++;
             failRound = 0;
             okRound = 0;
-            int loop = data.optInt("loop", 1);
-            boolean logicLoop = data.optInt("logic", 0) == 1;
+            int loop = cfg().optInt("loop", 1);
+            boolean logicLoop = cfg().optInt("logic", 0) == 1;
             // 顺序模式：跑满「循环次数」就结束；「成功后从头开始」：循环次数 >1 时按它跑满轮数，≤1 视为一直循环
             int rounds = logicLoop ? (loop > 1 ? loop : 0) : Math.max(1, loop);
             if (rounds > 0 && runLoopDone >= rounds) {
@@ -4693,8 +4701,8 @@ public class MainActivity extends Activity {
             runIdx = 0;
             hlIdx = -1;        // 新一轮从第 1 步开始，高亮要重新点亮并滚回顶部
             repLeft.clear();   // 新一轮开始，角标恢复成设定的次数
-            int lpNow = data.optInt("loop", 1);
-            boolean lgNow = data.optInt("logic", 0) == 1;
+            int lpNow = cfg().optInt("loop", 1);
+            boolean lgNow = cfg().optInt("logic", 0) == 1;
             int rdNow = lgNow ? (lpNow > 1 ? lpNow : 0) : Math.max(1, lpNow);
             logMsg("—— 开始第 " + (runLoopDone + 1) + " 轮"
                     + (rdNow > 0 ? "（共 " + rdNow + " 轮）" : "（成功后从头开始，不限轮数）") + " ——");
@@ -4723,14 +4731,14 @@ public class MainActivity extends Activity {
             return;
         }
         int d = toMs(s.optInt("delay", 0));
-        if (d <= 0) d = toMs(data.optInt("delay", 1500));
+        if (d <= 0) d = toMs(cfg().optInt("delay", 1500));
         schedRun(d, new Runnable() { public void run() { execStep(s); } });
     }
 
     private void execStep(final JSONObject rawStep) {
         final RunCtx self = activeCtx;
         /* 4.14.90：执行前展开全局变量，副本替换，不回写原始步骤 */
-        final JSONObject s = ScriptStore.applyVars(rawStep, data == null ? null : data.optJSONObject("vars"));
+        final JSONObject s = ScriptStore.applyVars(rawStep, cfg() == null ? null : cfg().optJSONObject("vars"));
         int hlPos = matchHlIdx(s);
         setHl(hlPos);
         String stepNo = String.valueOf(hlPos >= 0 ? hlPos + 1 : runIdx + 1);
@@ -4799,7 +4807,7 @@ public class MainActivity extends Activity {
         }
         if (ScriptStore.T_BASE.equals(type)) {
             stepPending = false;
-            JSONObject vars = data.optJSONObject("vars");
+            JSONObject vars = cfg().optJSONObject("vars");
             if (vars == null) { vars = new JSONObject(); }
             String body = s.optString("param", "");
             String[] lines = body.split("\r?\n");
@@ -4851,23 +4859,47 @@ public class MainActivity extends Activity {
         }
         if (ScriptStore.T_CONTROL.equals(type)) {
             stepPending = false;
-            int sn = 0;
-            try { sn = Integer.parseInt(s.optString("script_sn", "0").trim()); } catch (Exception ignored) { }
-            boolean off = !"开".equals(s.optString("fix_to", "")) && !"启用".equals(s.optString("fix_to", ""));
-            if (sn > 0 && sn <= steps.length()) {
-                JSONObject t2 = steps.optJSONObject(sn - 1);
-                if (t2 != null) { try { t2.put("off", off); } catch (Exception ignored) { } }
-                saveData();
-                logMsg("（控制脚本开关）脚本 " + sn + " 已" + (off ? "关闭" : "打开"));
+            String rawSn = s.optString("script_sn", s.optString("param", "")).trim();
+            String fix = s.optString("fix_to", "").trim();
+            boolean off = !("开".equals(fix) || "打开".equals(fix) || "启用".equals(fix)
+                    || "1".equals(fix) || "true".equalsIgnoreCase(fix) || "是".equals(fix));
+            JSONArray target = activeCtx != null && activeCtx.scriptSteps != null ? activeCtx.scriptSteps : steps;
+            java.util.ArrayList<Integer> nums = new java.util.ArrayList<Integer>();
+            for (String one : rawSn.split("[\\s,，、;；]+")) {
+                if (one.length() == 0) continue;
+                try { nums.add(Integer.valueOf(Integer.parseInt(one))); } catch (Exception ignored) { }
+            }
+            int changed = 0;
+            if (nums.isEmpty()) {
+                logMsg("（控制脚本开关）没填脚本序号，未做任何改动");
+            } else {
+                for (int k = 0; k < nums.size(); k++) {
+                    int sn = nums.get(k).intValue();
+                    if (sn <= 0 || sn > target.length()) continue;
+                    JSONObject t2 = target.optJSONObject(sn - 1);
+                    if (t2 != null) {
+                        try { t2.put("off", off); changed++; } catch (Exception ignored) { }
+                    }
+                }
+                if (target == steps) saveData();
+                StringBuilder names = new StringBuilder();
+                for (int k = 0; k < nums.size(); k++) {
+                    if (k > 0) names.append('、');
+                    names.append(nums.get(k));
+                }
+                logMsg("（控制脚本开关）脚本 " + names + (changed > 0 ? " 已" + (off ? "关闭" : "打开") : " 没有可改的项"));
             }
             advance();
             return;
         }
         if (ScriptStore.T_RESET_LIMIT.equals(type)) {
             stepPending = false;
-            try { data.put("limitCount", 0); } catch (Exception ignored) { }
-            saveData();
-            logMsg("（重置限制次数）已清零");
+            /* 真正管限次的是 stepRuns（键=步骤+参数），原来只写 data.limitCount，
+               那个 key 全工程没有任何读取方，等于「重置」按钮什么也没做。 */
+            int n = stepRuns == null ? 0 : stepRuns.size();
+            if (stepRuns != null) stepRuns.clear();
+            try { cfg().remove("limitCount"); } catch (Exception ignored) { }
+            logMsg("（重置限制次数）已清零 " + n + " 条步骤限次计数");
             advance();
             return;
         }
@@ -4905,12 +4937,11 @@ public class MainActivity extends Activity {
             int closeWin = closer != null ? closer.win : tabCur;
             if (tabUrls.size() > 1) {
                 String cnm = closer != null ? closer.name : tabHost(curUrl);
+                /* 先把运行上下文正常收尾，再删窗口：反过来的话 activeCtx 还指向已销毁的 WebView */
+                if (closer != null) finishRun("已关闭脚本窗口");
                 removeWindowAt(closeWin);
                 logMsg("（关闭窗口）窗口" + (closeWin + 1) + " · " + cnm + "，剩 " + tabUrls.size() + " 个");
-                if (closer != null) {
-                    finishRun("已关闭脚本窗口");
-                    return;
-                }
+                if (closer != null) return;
             } else {
                 logMsg("（关闭当前窗口）只剩一个窗口，跳过");
             }
@@ -4954,10 +4985,13 @@ public class MainActivity extends Activity {
             tabLoading.add(Boolean.TRUE);
             ensureWinSlots();
             WebView nv = ensureWin(nw);
-            if (nv != null) {
-                applyWinUa(nw, nv);
-                try { nv.loadUrl(u); } catch (Throwable ignored) { }
+            if (nv == null) {
+                logMsg("〔窗口" + (nw + 1) + "〕新建 WebView 失败，这一步跳过");
+                stepPending = false;
+                advance();
+                return;
             }
+            applyWinUa(nw, nv);
             updateWinBadge();
             RunCtx child = new RunCtx();
             child.win = nw;
@@ -4966,9 +5000,11 @@ public class MainActivity extends Activity {
             child.url = u;
             child.proxy = s.optString("window_proxy", "").trim();
             String bind = s.optString("bund_script", "").trim();
+            JSONObject bindCfg = null;
             JSONArray cs = null;
             if (bind.length() > 0) {
-                cs = readScriptSteps(bind);
+                bindCfg = readScriptConfig(bind);
+                cs = bindCfg == null ? null : bindCfg.optJSONArray("steps");
                 if (cs == null) logMsg("〔窗口" + (nw + 1) + "〕找不到绑定脚本「" + bind + "」，改用当前脚本");
             }
             if (cs == null && activeCtx != null && activeCtx.scriptSteps != null) {
@@ -4976,12 +5012,19 @@ public class MainActivity extends Activity {
             }
             child.scriptSteps = cs;
             child.noSpawn = bind.length() == 0;
-            try { child.scriptData = activeCtx == null || activeCtx.scriptData == null ? data : new JSONObject(activeCtx.scriptData.toString()); }
-            catch (Throwable ignored) { child.scriptData = data; }
+            if (bindCfg != null) {
+                child.scriptData = bindCfg;
+            } else {
+                try { child.scriptData = activeCtx == null || activeCtx.scriptData == null ? data : new JSONObject(activeCtx.scriptData.toString()); }
+                catch (Throwable ignored) { child.scriptData = data; }
+            }
             boolean runNow = s.optBoolean("run_now", true);
             child.startAfterLoad = runNow;
             child.running = false;
+            /* 先把 RunCtx 注册好再 loadUrl：否则首屏请求拿不到本窗代理，
+               页面极快完成时 onPageFinished 也找不到上下文，绑定脚本永远不会自动开跑。 */
             runCtxs.put(Integer.valueOf(nw), child);
+            try { nv.loadUrl(u); } catch (Throwable ignored) { }
             if (parentUrl != null && parentUrl.length() > 0) recordTab(parentUrl);
             logMsg("（新建窗口）第 " + (nw + 1) + " 个窗口 → " + u
                     + (child.proxy.length() > 0 ? " · 代理 " + child.proxy : "")
@@ -5022,15 +5065,41 @@ public class MainActivity extends Activity {
             capAttempt = 0;
             final JSONObject fs = s;
             final boolean autoIdx = !s.has("appear_num_input") && !s.has("appear_num");
+            final String inB = s.optString("in_behind", "").trim();
+            final String inA = s.optString("in_before", "").trim();
             int idx0 = 1;
             try { idx0 = Integer.parseInt(s.optString("appear_num_input", s.optString("appear_num", "1")).trim()); } catch (Exception ignored) { }
             if (!autoIdx) {
-                solveCaptcha(fs, idx0);
+                if (inB.length() == 0 && inA.length() == 0) {
+                    solveCaptcha(fs, idx0);
+                    return;
+                }
+                final int req = idx0;
+                final int myR = ++token;
+                web.evaluateJavascript("(window.__AB_capRange?window.__AB_capRange("
+                        + JSONObject.quote(inB) + "," + JSONObject.quote(inA) + "," + req + "):0)",
+                        new android.webkit.ValueCallback<String>() {
+                            public void onReceiveValue(String val) {
+                                if (self == null || !self.running || token != myR) return;
+                                enterCtx(self);
+                                try {
+                                    int n = 0;
+                                    try { n = Integer.parseInt(String.valueOf(val).replace("\"", "").trim()); } catch (Exception ignored) { }
+                                    int use = n > 0 ? n : req;
+                                    logMsg("（验证码）按输入框范围定位 → 第 " + use + " 个" + (n > 0 ? "" : "（范围内没找到，退回默认）"));
+                                    solveCaptcha(fs, use);
+                                } finally {
+                                    leaveCtx(self);
+                                }
+                            }
+                        });
                 return;
             }
             final int f0 = idx0;
             final int myT2 = ++token;
-            web.evaluateJavascript("(window.__AB_capIndex?window.__AB_capIndex():0)", new android.webkit.ValueCallback<String>() {
+            web.evaluateJavascript("(window.__AB_capIndex?window.__AB_capIndex("
+                    + JSONObject.quote(inB) + "," + JSONObject.quote(inA) + "):0)",
+                    new android.webkit.ValueCallback<String>() {
                 public void onReceiveValue(String val) {
                     if (self == null || !self.running || token != myT2) return;
                     enterCtx(self);
@@ -5051,7 +5120,14 @@ public class MainActivity extends Activity {
             stepPending = true;
             final int myT = ++token;
             String look = s.optString("text_appear", s.optString("param", ""));
-            web.evaluateJavascript("(function(){try{var t=" + JSONObject.quote(look) + ";return ((document.body.innerText||'').indexOf(t)>=0)?'1':'0';}catch(e){return '0';}})()",
+            final String lb = s.optString("before", s.optString("text_behind", ""));
+            final String la = s.optString("after", s.optString("text_before", ""));
+            web.evaluateJavascript("(function(){try{"
+                    + "if(window.AB&&AB.hasText)return AB.hasText(" + JSONObject.quote(look) + ","
+                    + JSONObject.quote(lb) + "," + JSONObject.quote(la) + ")?'1':'0';"
+                    + "var body=(document.body&&(document.body.innerText||document.body.textContent))||'';"
+                    + "var t=(body||'').replace(/\\s+/g,' ');var k=" + JSONObject.quote(look) + ";"
+                    + "return t.indexOf(k)>=0?'1':'0';}catch(e){return '0';}})()",
                     new android.webkit.ValueCallback<String>() {
                         public void onReceiveValue(String val) {
                             if (self == null || !self.running || token != myT) return;
@@ -5077,23 +5153,33 @@ public class MainActivity extends Activity {
             return;
         }
         if (ScriptStore.T_LOGIC_NUM.equals(type)) {
-            stepPending = false;
             final int my2 = ++token;
             stepPending = true;
-            String judge = s.optString("compare_num_judge", "0");
-            int pos2 = s.optInt("compare_num_judge_pos", 0);
-            web.evaluateJavascript("(function(){try{return String(AB.readNum(" + JSONObject.quote(judge) + "));}catch(e){return 'x';}})()", new android.webkit.ValueCallback<String>() {
+            final String judge = s.optString("compare_num_judge", "0");
+            final int pos2 = s.optInt("compare_num_judge_pos", 0);
+            final String marker = s.optString("text_behind", s.optString("before", ""));
+            final String beforeTxt = s.optString("text_before", s.optString("after", ""));
+            final int numIdx = s.optInt("appear_num", s.optInt("多个筛选", 0));
+            /* 原来把「数值判断」的目标值当成了检索定位文字，页面里基本不可能出现“5”，
+               AB.readNum 永远返回空；空又被解析成 0，于是 0<5 永远成立。必须用「在...之后」定位。 */
+            web.evaluateJavascript("(function(){try{return String(AB.readNum("
+                    + JSONObject.quote(marker) + "," + numIdx + "," + JSONObject.quote(beforeTxt)
+                    + "));}catch(e){return 'x';}})()", new android.webkit.ValueCallback<String>() {
                 public void onReceiveValue(String val) {
                     if (self == null || !self.running || token != my2) return;
                     enterCtx(self);
                     try {
                         stepPending = false;
                         String v = val == null ? "" : val.replace("\"", "").trim();
+                        boolean hasNum = v.length() > 0 && !"x".equals(v) && !"null".equalsIgnoreCase(v);
                         double got = 0, want = 0;
-                        try { got = Double.parseDouble(v); } catch (Exception ignored) { }
+                        try { got = Double.parseDouble(v); } catch (Exception ignored) { hasNum = false; }
                         try { want = Double.parseDouble(judge.replaceAll("[^0-9.\\-]", "")); } catch (Exception ignored) { }
-                        boolean pass = pos2 == 0 ? got < want : (pos2 == 1 ? got == want : got > want);
-                        logMsg("（逻辑脚本-数值对比）页面 " + v + " " + (pos2 == 0 ? "<" : pos2 == 1 ? "=" : ">") + " " + want + " → " + pass);
+                        boolean pass = false;
+                        if (hasNum) pass = pos2 == 0 ? got < want : (pos2 == 1 ? Math.abs(got - want) < 1e-9 : got > want);
+                        logMsg("（逻辑脚本-数值对比）" + (marker.length() > 0 ? "「" + marker + "」之后 " : "")
+                                + (hasNum ? "页面 " + v : "没找到数值") + " "
+                                + (pos2 == 0 ? "<" : pos2 == 1 ? "=" : ">") + " " + want + " → " + pass);
                         runBranch(pass, s.optString("run_true", "").trim(), s.optString("run_false", "").trim(), "逻辑脚本-数值对比");
                     } finally {
                         leaveCtx(self);
@@ -6124,6 +6210,19 @@ public class MainActivity extends Activity {
             "刷新当前页", "等待 1 秒", "等待 3 秒", "网页后退", "滚动到页顶", "滚动到页底", "保存截图", "关闭当前窗口"
     };
 
+    private JSONObject readScriptConfig(String nm) {
+        String n2 = nm == null ? "" : nm.trim();
+        if (n2.length() == 0) return null;
+        if (!n2.endsWith(".zds")) n2 = n2 + ".zds";
+        File f = new File(scriptDir(), n2);
+        if (!f.exists()) return null;
+        try {
+            return new JSONObject(readFileText(f));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private JSONArray readScriptSteps(String nm) {
         String n2 = nm == null ? "" : nm.trim();
         if (n2.length() == 0) return null;
@@ -6239,10 +6338,12 @@ public class MainActivity extends Activity {
         if (p.equals("滚动到页底")) { web.evaluateJavascript("window.scrollTo(0,document.body.scrollHeight);", null); advance(); return; }
         if (p.equals("保存截图")) { doScreenshot(); advance(); return; }
         if (p.equals("关闭当前窗口")) {
-            int win = activeCtx != null ? activeCtx.win : tabCur;
+            RunCtx closer = activeCtx;
+            int win = closer != null ? closer.win : tabCur;
             if (tabUrls.size() > 1) {
+                if (closer != null) finishRun("已关闭脚本窗口");
                 removeWindowAt(win);
-                if (activeCtx != null) { finishRun("已关闭脚本窗口"); return; }
+                if (closer != null) return;
             } else {
                 finishRun("已关闭最后一个窗口，脚本结束");
                 return;
@@ -6279,7 +6380,7 @@ public class MainActivity extends Activity {
             logMsg("（第 " + (matchHlIdx(curStep) >= 0 ? matchHlIdx(curStep) + 1 : runIdx + 1) + " 步重复执行 " + stepRepDone + "/" + rep + "，还剩 " + Math.max(0, rep - stepRepDone) + " 次）");
             final JSONObject again = curStep;
             int repDelay = toMs(curStep.optInt("delay", 0));
-            if (repDelay <= 0) repDelay = toMs(data.optInt("delay", 1500));
+            if (repDelay <= 0) repDelay = toMs(cfg().optInt("delay", 1500));
             schedRun(repDelay, new Runnable() {
                 public void run() { execStep(again); }
             });
@@ -6500,10 +6601,10 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
         logMsg((batchMode ? winTag : "") + "✔ " + msg + (runLoopDone > 1 ? " · 共 " + runLoopDone + " 轮" : "")
                 + (skippedSteps > 0 ? " · 跳过 " + skippedSteps + " 步" : ""));
-        if (!wasBatch && data.optBoolean("finishNotice", false)) notifyBar(msg);
+        if (!wasBatch && c.scriptData != null && c.scriptData.optBoolean("finishNotice", false)) notifyBar(msg);
         if (wasBatch) {
             ui.postDelayed(new Runnable() { public void run() { pumpBatch(); } }, 500);
-        } else if (data.optBoolean("finishClose", false) && !anyRunning()) {
+        } else if (c.scriptData != null && c.scriptData.optBoolean("finishClose", false) && !anyRunning()) {
             finish();
         }
     }
@@ -7749,7 +7850,11 @@ public class MainActivity extends Activity {
             int z = getSharedPreferences("ab_ui", 0).getInt("text_zoom", 100);
             z = z >= 130 ? 80 : z + 15;
             e.putInt("text_zoom", z).apply();
-            web.getSettings().setTextZoom(z);
+            for (int i = 0; i < winWebs.size(); i++) {
+                WebView vw = winWebs.get(i);
+                if (vw != null) vw.getSettings().setTextZoom(z);
+            }
+            if (web != null) web.getSettings().setTextZoom(z);
             Toast.makeText(this, "网页字体 " + z + "%", Toast.LENGTH_SHORT).show();
         } else if ("net_retry".equals(key)) {
             int[] vs = { 1, 2, 3, 5, 7, 15, 30 };
@@ -7784,6 +7889,7 @@ public class MainActivity extends Activity {
         if ("ua".equals(key)) uaDialog();
         else if ("uacenter".equals(key)) { closeSettings(); uaCenterDialog(); }
         else if ("cookie_pool".equals(key)) { showCookiePool(); }
+        else if ("proxy".equals(key)) { closeSettings(); showProxy(); }
         else if ("selftest".equals(key)) { showSelfTest(); }
         else if ("clear".equals(key)) {
             try {
@@ -7829,8 +7935,14 @@ public class MainActivity extends Activity {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             } else if ("load_image".equals(key)) {
-                web.getSettings().setBlockNetworkImage(!on);
-                web.reload();
+                for (int i = 0; i < winWebs.size(); i++) {
+                    WebView vw = winWebs.get(i);
+                    if (vw != null) vw.getSettings().setBlockNetworkImage(!on);
+                }
+                if (web != null) {
+                    web.getSettings().setBlockNetworkImage(!on);
+                    web.reload();
+                }
             } else if ("night".equals(key)) {
                 nightMode = on;
                 applyNightToAll();
@@ -9339,6 +9451,12 @@ public class MainActivity extends Activity {
     /** 关掉某个窗口并同步所有下标：运行上下文、批量队列、当前窗口都要跟着挪 */
     private void removeWindowAt(int idx) {
         if (idx < 0 || idx >= tabUrls.size() || tabUrls.size() <= 1) return;
+        /* 手动点 ✕ 和脚本关窗必须走同一套清理：原来手动路径只删数组，
+           正在该窗跑的脚本会留下指向已销毁 WebView 的 activeCtx。 */
+        if (activeCtx != null && activeCtx.win == idx) {
+            activeCtx.running = false;
+            activeCtx = null;
+        }
         releaseWin(idx);
         tabUrls.remove(idx);
         if (idx < tabTitles.size()) tabTitles.remove(idx);
@@ -9362,14 +9480,9 @@ public class MainActivity extends Activity {
         else if (tabCur == idx) tabCur = Math.min(idx, tabUrls.size() - 1);
         if (tabCur >= tabUrls.size()) tabCur = tabUrls.size() - 1;
         updateWinBadge();
-        if (activeCtx == null) {
-            WebView nv = ensureWin(tabCur);
-            if (nv != null) {
-                web = nv;
-                try { nv.setVisibility(View.VISIBLE); } catch (Throwable ignored) { }
-                curUrl = tabUrls.get(tabCur);
-                refreshNav();
-            }
+        if (activeCtx == null && tabCur >= 0 && tabCur < tabUrls.size()) {
+            /* 真正切回新当前窗，并把 Cookie 容器 / UA / 标题一起换过来 */
+            activateTab(tabCur, tabUrls.get(tabCur));
         }
     }
 
@@ -18995,7 +19108,7 @@ public class MainActivity extends Activity {
                             failRound++;
                             logMsg("✖ 这一步失败：" + result);
                             boolean stopOnFail = getSharedPreferences("ab_ui", 0).getBoolean("fail_stop", true);
-                            JSONArray failSteps = data == null ? null : data.optJSONArray("failSteps");
+                            JSONArray failSteps = c.scriptData == null ? null : c.scriptData.optJSONArray("failSteps");
                             boolean hasFailPlan = failSteps != null && failSteps.length() > 0;
                             if (stopOnFail && !hasFailPlan) {
                                 JSONObject cur = runSteps == null ? null : runSteps.optJSONObject(runIdx);
