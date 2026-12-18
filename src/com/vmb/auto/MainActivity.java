@@ -768,6 +768,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration nc) {
+        super.onConfigurationChanged(nc);
+        UiTheme.init(this);
+        refreshThemeChrome();
+    }
+
+    @Override
     public void onBackPressed() {
         /* 返回键只保留这一条路径：以前 onKeyDown 和 onBackPressed 各写一套，
            实体返回键总先被 onKeyDown 吃掉，双击退出和关闭设置页的逻辑永远走不到。 */
@@ -7586,6 +7593,9 @@ public class MainActivity extends Activity {
                     startLocationTheme();
                 }
             }, false, false);
+            d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                public void onDismiss(DialogInterface dd) { themeDialogOpen = false; }
+            });
         } catch (Throwable ignored) { themeDialogOpen = false; }
     }
 
@@ -7642,6 +7652,9 @@ public class MainActivity extends Activity {
             public void run(Dialog dd) { themeDialogOpen = false; }
         }, null, false, false);
         holder[0] = d;
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface dd) { themeDialogOpen = false; }
+        });
     }
 
     private void startLocationTheme() {
