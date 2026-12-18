@@ -6,7 +6,7 @@
    AB.findText(文字, 完全匹配, 第几个, 前置文字, 后置文字)  —— 返回元素或 null
 */
 (function () {
-  if (window.AB && window.AB.__version === '4.19.3') return;
+  if (window.AB && window.AB.__version === '4.20.0') return;
   window.__AB_STOP = false;
   window.__AB_PAUSE = false;
 
@@ -364,7 +364,7 @@
   var genRegex = function (pat) { return genRegexStr(pat); };
 
   window.AB = {
-    __version: '4.19.3',
+    __version: '4.20.0',
     find: q,
     all: function (sel) { try { return Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { return []; } },
     count: function (sel) { return this.all(sel).length; },
@@ -487,7 +487,7 @@
 
     /** 多输入框：values 每项填一个输入框；btnText 非空只点这段文字；都没配就只填不提交。
      *  autoSubmit=true 才允许无按钮文字时走表单提交/回车，默认 false，避免只填账号就误提交。 */
-    submitMulti: function (values, btnText, idx, isRegex, compat, keep, nativeIdx, autoSubmit) {
+    submitMulti: function (values, btnText, idx, isRegex, compat, keep, nativeIdx, autoSubmit, capIdx) {
       var inputs = this.all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').filter(visible);
       if (!inputs.length) throw new Error('页面中没有输入框');
       var start = null;
@@ -503,6 +503,11 @@
       var filled = 0, lastTarget = null, maxPos = start;
       for (var i = 0; i < values.length; i++) {
         var at = (nativeIdx && nativeIdx.length > i) ? nativeIdx[i] : (start + i);
+        /* 本步联动验证码时，验证码框已经由原生识别写好，这里绝不能再清空/覆盖它 */
+        if (capIdx !== undefined && capIdx !== null && parseInt(capIdx, 10) === at) {
+          if (at > maxPos) maxPos = at;
+          continue;
+        }
         var el = inputs[at];
         if (!el) continue;
         var v = values[i];

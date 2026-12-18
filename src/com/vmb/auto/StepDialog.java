@@ -54,7 +54,16 @@ public class StepDialog {
             { "inputlist", "输入框列表", "L", "1", "a" },
             { "input_regex", "输入为正则", "C", "0", "np" },
             { "submit_empty", "输入空以当前值提交", "C", "0", "np" },
-            { "auto_submit", "无按钮文字也自动提交", "C", "0", "np" }
+            { "auto_submit", "无按钮文字也自动提交", "C", "0", "np" },
+            /* 只有「高级」才出现的联动区：本步先识别验证码，再填值/提交 */
+            { "sec_cap", "验证码联动 · 本步内识别", "X", "0", "p" },
+            { "cap_inline", "开启验证码联动", "C", "0", "p" },
+            { "cap_input_index", "验证码输入框序号", "T", "0", "p" },
+            { "cap_anchor", "验证码图片在文字之后", "T", "0", "p" },
+            { "cap_mode", "验证码识别方式", "O", "0", "p" },
+            { "cap_rule", "验证码识别条件", "T", "0", "p" },
+            { "cap_api", "打码接口地址", "T", "0", "p" },
+            { "cap_key", "接口 Key", "T", "0", "p" }
     };
     private static final String[][] F_LOCAL = {
             { "delay", "执行延迟", "D", "0", "a" },
@@ -269,16 +278,16 @@ public class StepDialog {
     }
 
     /* 颜色常量 */
-    private static final int C_CARD = 0xF5303030;
-    private static final int C_DIV = 0xFF8D909D;
-    private static final int C_WHITE = 0xFFFFFFFF;
-    private static final int C_INPUT_BG = 0xFFFFFFFF;
-    private static final int C_INPUT_BORDER = 0xFFB4BAC4;
-    private static final int C_INK = 0xFF17212F;
-    private static final int C_HINT = 0xFF97A1B2;
-    private static final int C_BTN_BG = 0xFF555962;
-    private static final int C_BTN_BORDER = 0xFF8A8E96;
-    private static final int C_BLUE = 0xFF3D7BFF;
+    private static final int C_CARD = 0xF4070C18;
+    private static final int C_DIV = 0x334C7BFF;
+    private static final int C_WHITE = 0xFFF0F7FF;
+    private static final int C_INPUT_BG = 0x1AFFFFFF;
+    private static final int C_INPUT_BORDER = 0x557B92FF;
+    private static final int C_INK = 0xFFEAF3FF;
+    private static final int C_HINT = 0xFF8496B8;
+    private static final int C_BTN_BG = 0x33233F73;
+    private static final int C_BTN_BORDER = 0x667EA8FF;
+    private static final int C_BLUE = 0xFF4FD8FF;
 
     /** 控件绑定表，收集时按下标取 */
     private final List<String[]> bKeys = new ArrayList<String[]>();
@@ -334,21 +343,38 @@ public class StepDialog {
 
         LinearLayout card = new LinearLayout(act);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(box(C_CARD, 0, 0));
+        card.setBackgroundDrawable(box(C_CARD, 0x664FD8FF, dp(act, 22)));
 
         int pad = dp(act, 8);
 
+        LinearLayout header = new LinearLayout(act);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(act, 14), dp(act, 10), dp(act, 12), dp(act, 8));
+        TextView kicker = new TextView(act);
+        kicker.setText("DREAM UI  ·  NODE EDITOR");
+        kicker.setTextSize(9.5f);
+        kicker.setTextColor(C_BLUE);
+        try { kicker.setLetterSpacing(0.16f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        header.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
         TextView title = new TextView(act);
         title.setText(pos >= 0 ? "修改脚本" : "添加脚本");
-        title.setTextSize(14.5f);
+        title.setTextSize(17f);
         title.setTextColor(C_WHITE);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(pad, pad, pad, pad);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        title.setPadding(0, dp(act, 2), 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView sub = new TextView(act);
+        sub.setText("科幻节点编辑器 · 字段随档位展开");
+        sub.setTextSize(10.5f);
+        sub.setTextColor(C_HINT);
+        sub.setPadding(0, dp(act, 2), 0, 0);
+        header.addView(sub, new LinearLayout.LayoutParams(-1, -2));
         int sw = act.getResources().getDisplayMetrics().widthPixels;
-        dlgW = (int) (sw * 0.81f);
+        dlgW = (int) (sw * 0.92f);
         narrow = false;
 
-        card.addView(title);
+        card.addView(header);
 
         View div1 = new View(act);
         div1.setBackgroundColor(C_DIV);
@@ -447,13 +473,17 @@ public class StepDialog {
         LinearLayout footer = new LinearLayout(act);
         footer.setOrientation(LinearLayout.HORIZONTAL);
         footer.setGravity(Gravity.CENTER);
+        footer.setPadding(dp(act, 12), dp(act, 8), dp(act, 12), dp(act, 10));
         TextView cancel = footerBtn("取消");
-        footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(act, 42), 1f));
-        View vDiv = new View(act);
-        vDiv.setBackgroundColor(C_DIV);
-        footer.addView(vDiv, new LinearLayout.LayoutParams(1, -1));
-        TextView ok = footerBtn("确定");
-        footer.addView(ok, new LinearLayout.LayoutParams(0, dp(act, 42), 1f));
+        cancel.setTextColor(C_HINT);
+        footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(dp(act, 8), 1);
+        footer.addView(new View(act), gap);
+        TextView ok = footerBtn("写入节点");
+        ok.setTextColor(0xFF04101C);
+        ok.setTypeface(ok.getTypeface(), android.graphics.Typeface.BOLD);
+        ok.setBackgroundDrawable(box(C_BLUE, 0, dp(act, 13)));
+        footer.addView(ok, new LinearLayout.LayoutParams(0, dp(act, 40), 1f));
         card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(dlgW, -2);
@@ -857,6 +887,12 @@ public class StepDialog {
         CAP_HINT.put("cap_rule", "如 4位字母数字 / 算式");
         CAP_HINT.put("cap_api", "接口地址，选「打码接口」才填");
         CAP_HINT.put("cap_key", "密钥，选「打码接口」才填");
+        CAP_HINT.put("cap_input_index", "第几个输入框，默认 3");
+        CAP_HINT.put("cap_anchor", "验证码图前的那段文字，可不填");
+        CAP_NOTE.put("cap_inline", "开启后本步先识别验证码并写入指定输入框，再执行下面的填值与提交；不用再加单独的验证码步骤");
+        CAP_NOTE.put("cap_input_index", "从页面可见输入框算起：账号 1、密码 2、验证码 3");
+        CAP_NOTE.put("cap_anchor", "页面有多张图片时，用验证码图前的一段文字帮它定位");
+
         CAP_NOTE.put("cap_mode", "自动识别＝App 自己认，免费但准确率一般；打码接口＝第三方平台，最准");
         CAP_NOTE.put("cap_rule", "写位数和类型，留空＝4 位字母数字；只认字母数字，不会把 a×b 算成结果；算式码请写「算式」");
         CAP_NOTE.put("cap_api", "打码平台接口地址，只在「打码接口」方式下生效");
@@ -974,7 +1010,7 @@ public class StepDialog {
             TextView t = new TextView(act);
             t.setText(name);
             t.setTextSize(12.5f);
-            t.setTextColor(0xFFFFD479);
+            t.setTextColor(C_BLUE);
             t.setPadding(dp(act, 2), dp(act, 4), 0, 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = dp(act, 7);
