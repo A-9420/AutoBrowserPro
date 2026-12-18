@@ -499,13 +499,13 @@ public class MainActivity extends Activity {
     private final StringBuilder logBuf = new StringBuilder();
 
     /** 原版 3.4.1「通用 / 网页 / 脚本 / 性能 / 系统」里的可执行开关，启动时一次性读进内存 */
-    /** 4.19.1：旧版把「某步失败就停止」默认成开，升级后仍会停。这里一次性迁到默认关。 */
-    private void migrateFailContinue() {
+    /** 4.19.2：失败就停在标红那一步。老安装（含 4.19.1 被迁成 false 的）一次性迁回开启。 */
+    private void migrateFailStop() {
         try {
             android.content.SharedPreferences sp = getSharedPreferences("ab_ui", 0);
-            if (!sp.getBoolean("fail_continue_migrated", false)) {
-                sp.edit().putBoolean("fail_stop", false)
-                        .putBoolean("fail_continue_migrated", true).apply();
+            if (!sp.getBoolean("fail_stop_4192", false)) {
+                sp.edit().putBoolean("fail_stop", true)
+                        .putBoolean("fail_stop_4192", true).apply();
             }
         } catch (Throwable ignored) { }
     }
@@ -593,8 +593,8 @@ public class MainActivity extends Activity {
                 root.addView(backdrop, 0, new FrameLayout.LayoutParams(-1, -1));
             }
         } catch (Throwable ignored) { }
+        migrateFailStop();
         loadRuntimeSettings();
-        migrateFailContinue();
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -4645,7 +4645,8 @@ public class MainActivity extends Activity {
             failIdx = -1;
             failReason = "";
             doneSet.clear();
-            markSteps = c.scriptSteps == null ? 0 : c.scriptSteps.length();
+            // 列表标红/勾选按“当前显示的主脚本步数”算；执行计划里可能垫了前置步骤，不能混用
+            markSteps = steps.length();
             failLines.clear();
             runStartMs = System.currentTimeMillis();
             paused = false;
@@ -7506,7 +7507,7 @@ public class MainActivity extends Activity {
             { "全屏显示", "隐藏状态栏，网页显示区域更大", "full_screen", "sw", "常用" },
             { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
-            { "某步失败就停止", "默认关闭：哪一步失败就在原地标红，脚本继续走下一步；打开才立刻停", "fail_stop", "sw", "常用" },
+            { "某步失败就停止", "默认开启：哪一步失败就在原地标红，并立即停在当前步，后面的步骤不再执行", "fail_stop", "swT", "常用" },
             { "保存浏览历史", "记录打开过的 http/https 网址，关闭后不留痕", "save_history", "swT", "常用" },
             { "本地主题", "按所在城市换 3D 主题；只取城市不存坐标，也可手动选", "local_theme", "act", "常用" },
             { "网页字体大小", "只改网页里的字，界面大小不变", "fontsize", "val", "网页" },
@@ -7772,7 +7773,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.19.1 · " + UiTheme.pack().title());
+        top.subtitle("4.19.2 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -19887,12 +19888,12 @@ public class MainActivity extends Activity {
                                     if (!failLines.contains(sn)) failLines.add(sn);
                                 } catch (Throwable ignored) { }
                                 try { if (adapter != null) adapter.notifyDataSetChanged(); } catch (Throwable ignored) { }
+                                try { stepList.smoothScrollToPosition(bi); } catch (Throwable ignored) { }
                             }
-                            boolean stopOnFail = getSharedPreferences("ab_ui", 0).getBoolean("fail_stop", false);
-                            JSONArray failSteps = c.scriptData == null ? null : c.scriptData.optJSONArray("failSteps");
-                            boolean hasFailPlan = failSteps != null && failSteps.length() > 0;
-                            if (stopOnFail && !hasFailPlan) {
-                                logMsg("■ 已停止：你在设置里开了「某步失败就停止」");
+                            boolean stopOnFail = getSharedPreferences("ab_ui", 0).getBoolean("fail_stop", true);
+                            if (stopOnFail) {
+                                logMsg("■ 已停止：第 " + (bi >= 0 ? bi + 1 : runIdx + 1)
+                                        + " 步失败，已原地标红，不再往下执行");
                                 stopRun("第 " + (bi >= 0 ? bi + 1 : runIdx + 1) + " 步失败");
                                 return;
                             }
