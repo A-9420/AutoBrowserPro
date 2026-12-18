@@ -694,4 +694,44 @@
         android:focusable="false"
         android:visibility="gone" />
 
+    <!-- 真全屏常驻控制：浏览器栏收起后，右上角仍可一键退出全屏或打开工具 -->
+    <LinearLayout
+        android:id="@+id/fs_dock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="8dp"
+        android:layout_marginRight="8dp"
+        android:background="@drawable/ui_glass_top"
+        android:elevation="12dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="3dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/fs_exit"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:background="@drawable/ui_nav_item"
+            android:gravity="center"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:text="退出全屏"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFD79A" />
+
+        <TextView
+            android:id="@+id/fs_tools"
+            android:layout_width="46dp"
+            android:layout_height="38dp"
+            android:layout_marginLeft="3dp"
+            android:background="@drawable/ui_nav_item"
+            android:gravity="center"
+            android:text="工具"
+            android:textSize="11sp"
+            android:textColor="#FFE4ECFF" />
+    </LinearLayout>
+
 </FrameLayout>

@@ -62,6 +62,7 @@ import com.vmb.auto.ui.DepthBackdropView;
 import com.vmb.auto.ui.DreamDialog;
 import com.vmb.auto.ui.DreamUi;
 import com.vmb.auto.ui.LocalThemeEngine;
+import com.vmb.auto.ui.LocatePage;
 import com.vmb.auto.ui.ThemePack;
 import com.vmb.auto.ui.UiDialog;
 import com.vmb.auto.ui.UiKit;
@@ -750,6 +751,7 @@ public class MainActivity extends Activity {
         setupWeb(web);
         setupPanel();
         setupToolbar();
+        setupFullscreenDock();
 
         android.view.ViewGroup.LayoutParams plp = panel.getLayoutParams();
         plp.width = panelW();
@@ -798,7 +800,69 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 真全屏时浏览器顶/底栏自动收起，屏幕顶/底 14dp 热区轻点唤出，6 秒后再次收起 */
+    /** 真全屏常驻控制：不依赖顶/底热区，右上角始终有「退出全屏」和「工具」 */
+    private void setupFullscreenDock() {
+        View exit = findViewById(R.id.fs_exit);
+        View tools = findViewById(R.id.fs_tools);
+        if (exit != null) exit.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { exitFullscreen(); }
+        });
+        if (tools != null) tools.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { fullscreenTools(); }
+        });
+    }
+
+    private void syncFullscreenDock() {
+        View dock = findViewById(R.id.fs_dock);
+        if (dock == null) return;
+        dock.setVisibility(fullscreenOn && chromeHidden && !panelOpen ? View.VISIBLE : View.GONE);
+    }
+
+    private void fullscreenTools() {
+        final String[] items = {
+                "显示浏览器工具栏（6 秒）",
+                "窗口管理",
+                "快捷菜单（书签 / 下载 / 设置）",
+                "脚本面板",
+                "后退一页",
+                "刷新页面",
+                "退出全屏"
+        };
+        new DreamDialog.Builder(this, R.style.ABDialog)
+                .setTitle("全屏工具")
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, final int which) {
+                        d.dismiss();
+                        ui.postDelayed(new Runnable() {
+                            public void run() {
+                                if (which == 0) showChromeBars();
+                                else if (which == 1) showTabs();
+                                else if (which == 2) showMenu();
+                                else if (which == 3) setPanel(true);
+                                else if (which == 4) {
+                                    if (busyBlock("后退")) return;
+                                    if (web.canGoBack()) web.goBack(); else logMsg("已是第一页");
+                                } else if (which == 5) {
+                                    if (busyBlock("刷新")) return;
+                                    web.reload();
+                                    refreshNav();
+                                } else exitFullscreen();
+                            }
+                        }, 220);
+                    }
+                }).show();
+    }
+
+    private void exitFullscreen() {
+        if (!fullscreenOn) return;
+        fullscreenOn = false;
+        setUiFlag("full_screen", false);
+        applyFullscreen(false);
+        applyImmersiveChrome(false);
+        Toast.makeText(this, "已退出全屏，浏览器工具栏已恢复", Toast.LENGTH_SHORT).show();
+    }
+
+    /** 真全屏时浏览器顶/底栏自动收起，屏幕顶/底边缘轻点可唤出；右上角常驻退出与工具 */
     private void applyImmersiveChrome(boolean on) {
         View top = findViewById(R.id.top_bar);
         View bottom = findViewById(R.id.bottom_bar);
@@ -814,6 +878,7 @@ public class MainActivity extends Activity {
             if (hb != null) hb.setVisibility(View.GONE);
             page.setPadding(dp(6), dp(54), dp(6), dp(60));
             chromeHidden = false;
+            syncFullscreenDock();
             return;
         }
         top.setVisibility(View.GONE);
@@ -822,6 +887,7 @@ public class MainActivity extends Activity {
         if (hb != null) hb.setVisibility(View.VISIBLE);
         page.setPadding(dp(6), dp(2), dp(6), dp(2));
         chromeHidden = true;
+        syncFullscreenDock();
     }
 
     private void scheduleChromeHide() {
@@ -853,6 +919,7 @@ public class MainActivity extends Activity {
         if (hb != null) hb.setVisibility(View.GONE);
         page.setPadding(dp(6), dp(54), dp(6), dp(60));
         chromeHidden = false;
+        syncFullscreenDock();
         scheduleChromeHide();
     }
 
@@ -899,8 +966,11 @@ public class MainActivity extends Activity {
             if (activePop != null && activePop.isShowing()) { activePop.dismiss(); return; }
         } catch (Throwable ignored) { }
         if (menuDlg != null && menuDlg.isShowing()) { menuDlg.dismiss(); return; }
+        if (locateLayer != null) { closeLocatePage(); return; }
         if (settingsLayer != null) { closeSettings(); return; }
         if (panelOpen) { setPanel(false); return; }
+        /* 全屏时第一次返回先退出全屏，不再把返回键直接当成网页后退或退出程序 */
+        if (fullscreenOn) { exitFullscreen(); return; }
         if (web != null && web.canGoBack()) { web.goBack(); return; }
         long now = System.currentTimeMillis();
         /* 根页面双击返回才退出，第一次只提示，避免误触把正在跑的脚本关掉 */
@@ -934,9 +1004,36 @@ public class MainActivity extends Activity {
 
     /* ---------------- WebView ---------------- */
 
+    /* ---------------- 定位完整版 ---------------- */
+
+    /**
+     * 「只给城市中心坐标」：网页定位总开关开着且处于城市中心模式时，
+     * 把 navigator.geolocation 换成固定城市坐标，页面拿不到真实位置。
+     * 关掉这个模式就恢复 WebView 原生定位（走站点授权）。
+     */
+    private void applyGeoOverride(WebView v) {
+        if (v == null) return;
+        try {
+            if (!LocalThemeEngine.webGeoAllowed(this) || !LocalThemeEngine.webGeoCityOnly(this)) return;
+            double[] pt = LocalThemeEngine.webGeoPoint(this);
+            String js = "(function(){try{"
+                    + "var c={latitude:" + pt[0] + ",longitude:" + pt[1]
+                    + ",accuracy:" + Math.round(pt[2]) + ",altitude:null,altitudeAccuracy:null,heading:null,speed:null};"
+                    + "var P={coords:c,timestamp:(new Date()).getTime()};"
+                    + "var geo={getCurrentPosition:function(ok,no,op){setTimeout(function(){if(ok){ok(P);}},40);},"
+                    + "watchPosition:function(ok,no,op){setTimeout(function(){if(ok){ok(P);}},40);return 1;},"
+                    + "clearWatch:function(id){}};"
+                    + "try{Object.defineProperty(navigator,'geolocation',{configurable:true,get:function(){return geo;}});}"
+                    + "catch(e1){try{navigator.geolocation=geo;}catch(e2){}}"
+                    + "}catch(e3){}})();";
+            v.evaluateJavascript(js, null);
+        } catch (Throwable ignored) { }
+    }
+
     private void setupWeb(final WebView vw) {
         WebSettings s = vw.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setGeolocationEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(true);
@@ -1401,6 +1498,80 @@ public class MainActivity extends Activity {
         });
 
         vw.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(final String origin,
+                                                           final android.webkit.GeolocationPermissions.Callback callback) {
+                /* 网页定位闸门：总开关关着就直接拒；开着就按站点授权，没授权过才问 */
+                if (!LocalThemeEngine.webGeoAllowed(MainActivity.this)) {
+                    try { callback.invoke(origin, false, false); } catch (Throwable ignored) { }
+                    logMsg("（网页定位）总开关关闭，已拒绝 " + origin);
+                    return;
+                }
+                String host = "";
+                try { host = android.net.Uri.parse(origin).getHost(); } catch (Throwable ignored) { }
+                if (host == null) host = "";
+                int pol = LocalThemeEngine.sitePolicy(MainActivity.this, host);
+                if (pol == 1) {
+                    try { callback.invoke(origin, true, true); } catch (Throwable ignored) { }
+                    return;
+                }
+                if (pol == 2) {
+                    try { callback.invoke(origin, false, false); } catch (Throwable ignored) { }
+                    return;
+                }
+                final String fhost = host;
+                final boolean[] answered = {false};
+                final android.webkit.GeolocationPermissions.Callback cb2 = callback;
+                LinearLayout box = new LinearLayout(MainActivity.this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                box.setPadding(dp(16), dp(12), dp(16), dp(6));
+                TextView txt = UiKit.text(MainActivity.this,
+                        (host.length() == 0 ? "这个网页" : host) + " 想获取你的位置。\n\n"
+                                + (LocalThemeEngine.webGeoCityOnly(MainActivity.this)
+                                ? "当前是「只给城市中心坐标」：网页拿到的是城市中心点，不会拿到你的真实位置。"
+                                : "当前是「返回真实定位」：网页会拿到你的实际坐标，请谨慎授权。")
+                                + "\n\n授权只对本站生效，可在「定位与本地主题」里一键清空。",
+                        12.5f, UiTheme.pack().textDim);
+                txt.setLineSpacing(dp(3), 1f);
+                box.addView(txt, new LinearLayout.LayoutParams(-1, -2));
+                DreamDialog.Builder b = new DreamDialog.Builder(MainActivity.this)
+                        .setTitle("网页请求定位")
+                        .setView(box)
+                        .setCancelable(true)
+                        .setNegativeButton("拒绝", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                answered[0] = true;
+                                LocalThemeEngine.setSitePolicy(MainActivity.this, fhost, 2);
+                                try { cb2.invoke(origin, false, false); } catch (Throwable ignored) { }
+                                logMsg("（网页定位）拒绝 " + origin);
+                            }
+                        })
+                        .setNeutralButton("仅本次", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                answered[0] = true;
+                                try { cb2.invoke(origin, true, false); } catch (Throwable ignored) { }
+                                logMsg("（网页定位）仅本次允许 " + origin);
+                            }
+                        })
+                        .setPositiveButton("始终允许", new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int w) {
+                                answered[0] = true;
+                                LocalThemeEngine.setSitePolicy(MainActivity.this, fhost, 1);
+                                try { cb2.invoke(origin, true, true); } catch (Throwable ignored) { }
+                                logMsg("（网页定位）始终允许 " + origin);
+                            }
+                        })
+                        .setOnDismissListener(new DialogInterface.OnDismissListener() {
+                            public void onDismiss(DialogInterface d) {
+                                if (!answered[0]) {
+                                    try { cb2.invoke(origin, false, false); } catch (Throwable ignored) { }
+                                }
+                            }
+                        });
+                try { b.show(); } catch (Throwable t) {
+                    try { callback.invoke(origin, false, false); } catch (Throwable ignored) { }
+                }
+            }
             @Override
             public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
                 /* 不再创建未挂载的隐藏 WebView：那会让导航渲染到一个看不见的窗口上，
@@ -2812,6 +2983,7 @@ public class MainActivity extends Activity {
         int w = getResources().getDisplayMetrics().widthPixels;
         panel.animate().translationX(open ? 0 : w).setDuration(200).start();
         if (edgeTab != null) edgeTab.setVisibility(View.GONE);
+        syncFullscreenDock();
     }
 
     /** 原版「执行每个脚本前执行 / 所有失败后执行」：点框直接弹「添加脚本」 */
@@ -7665,12 +7837,12 @@ public class MainActivity extends Activity {
     private static final String[][] SET_TAB = {
             { "屏幕常亮", "执行脚本时保持亮屏，不会中途锁屏", "keep_on", "sw", "常用" },
             { "载入图片", "关闭可省流量，个别网页会显示不全", "load_image", "swT", "常用" },
-            { "全屏显示", "真全屏：状态栏和导航栏一起隐藏，上滑临时唤出", "full_screen", "sw", "常用" },
+            { "全屏显示", "真全屏：状态栏和导航栏隐藏；浏览器栏收起后，右上角常驻「退出全屏 / 工具」，返回键也可直接退出全屏", "full_screen", "sw", "常用" },
             { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
             { "某步失败就停止", "默认开启：哪一步失败就在原地标红，并立即停在当前步，后面的步骤不再执行", "fail_stop", "swT", "常用" },
             { "保存浏览历史", "记录打开过的 http/https 网址，关闭后不留痕", "save_history", "swT", "常用" },
-            { "本地主题", "按所在城市换 3D 主题；只取城市不存坐标，也可手动选", "local_theme", "act", "常用" },
+            { "定位与本地主题", "省市/区县/精度/来源全可见；网页定位单独授权，可只给城市中心", "local_theme", "act", "常用" },
             { "网页字体大小", "只改网页里的字，界面大小不变", "fontsize", "val", "网页" },
             { "清除缓存", "清空网页缓存与历史记录", "clear", "act", "网页" },
             { "秒开缓存", "回访站点直接读本地缓存，打开更快", "fast_cache", "sw", "网页" },
@@ -7707,9 +7879,10 @@ public class MainActivity extends Activity {
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
     };
 
-    /* ---------------- 4.18 本地主题 / 城市元素 ---------------- */
+    /* ---------------- 4.21 定位完整版（定位页 + 城市主题 + 网页定位授权） ---------------- */
 
     private boolean themeDialogOpen = false;
+    private View locateLayer;
 
     private void refreshThemeChrome() {
         try {
@@ -7755,12 +7928,14 @@ public class MainActivity extends Activity {
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(dp(16), dp(12), dp(16), dp(8));
             TextView txt = new TextView(this);
-            txt.setText("4.18 起界面是「3D 梦幻版」。开启定位后只读取你所在的城市，用来换当地纹样与配色；坐标用完即丢，不写盘、不上传。不开启也能用通用「山河云纹」，并可随时手动选城市。");
+            txt.setText("4.21 起「定位」是一整条链路：权限、系统定位开关、GPS/网络多源取点、反查城市全部做全。"
+                    + "定位结果里的市、省、区、坐标、精度、来源、时间都能在定位页看到，坐标只存本机、不上传。"
+                    + "网页要定位另算，默认关闭；开启后也可以只给城市中心坐标。不定位就用通用「山河云纹」，也能随时手动选城市。");
             txt.setTextSize(12.5f);
             txt.setTextColor(UiTheme.pack().textDim);
             txt.setLineSpacing(dp(3), 1f);
             box.addView(txt, new LinearLayout.LayoutParams(-1, -2));
-            final Dialog d = UiDialog.show(this, "本地主题（只取城市）", box, "先不用", "去获取", new UiDialog.Action() {
+            final Dialog d = UiDialog.show(this, "定位与本地主题", box, "先不用", "去定位", new UiDialog.Action() {
                 public void run(Dialog dd) {
                     themeDialogOpen = false;
                     getSharedPreferences("ab_ui", 0).edit().putBoolean("theme_intro", true).apply();
@@ -7778,148 +7953,56 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { themeDialogOpen = false; }
     }
 
+    /** 设置页「定位与本地主题」入口。 */
     private void showLocalThemeDialog() {
-        if (themeDialogOpen) return;
-        themeDialogOpen = true;
-        final Dialog[] holder = new Dialog[1];
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(10), dp(14), dp(6));
-
-        UiList cur = new UiList(this);
-        cur.header("当前主题", UiTheme.pack().title());
-        cur.row("城市 / 省份", UiTheme.pack().located()
-                ? (UiTheme.pack().city + (UiTheme.pack().province.length() > 0 ? " · " + UiTheme.pack().province : ""))
-                : "未设置，使用通用山河云纹");
-        cur.row("隐私边界", "只保存城市名；坐标不落盘、不上传、不共享", null, 0, null);
-        box.addView(cur, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView use = UiKit.button(this, "使用当前位置（只取城市）", true);
-        use.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { themeDialogOpen = false; startLocationTheme(); }
-        });
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(-1, dp(46));
-        lp1.topMargin = dp(10);
-        box.addView(use, lp1);
-
-        TextView manual = UiKit.button(this, "手动选择城市", false);
-        manual.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                try { if (holder[0] != null) holder[0].dismiss(); } catch (Throwable ignored) { }
-                themeDialogOpen = false;
-                showCityPicker();
-            }
-        });
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, dp(46));
-        lp2.topMargin = dp(8);
-        box.addView(manual, lp2);
-
-        TextView reset = UiKit.button(this, "恢复通用主题", false);
-        reset.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                try { if (holder[0] != null) holder[0].dismiss(); } catch (Throwable ignored) { }
-                themeDialogOpen = false;
-                LocalThemeEngine.clearSaved(MainActivity.this);
-                applyLocalTheme(ThemePack.generic(), false, "已恢复通用主题");
-            }
-        });
-        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(-1, dp(46));
-        lp3.topMargin = dp(8);
-        box.addView(reset, lp3);
-
-        final Dialog d = UiDialog.show(this, "本地主题", box, "关闭", null, new UiDialog.Action() {
-            public void run(Dialog dd) { themeDialogOpen = false; }
-        }, null, false, false);
-        holder[0] = d;
-        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            public void onDismiss(DialogInterface dd) { themeDialogOpen = false; }
-        });
+        openLocatePage(false);
     }
 
+    /** 引导弹窗里点「去定位」：直接打开定位页并自动开始。 */
     private void startLocationTheme() {
-        if (!LocalThemeEngine.hasPermission(this)) {
-            Toast.makeText(this, "请允许定位权限；拒绝也不影响使用，可手动选城市", Toast.LENGTH_LONG).show();
-            LocalThemeEngine.requestPermission(this);
-            return;
-        }
-        final Dialog wait = UiDialog.show(this, "正在定位", simpleThemeText("只读取城市，8 秒内没结果就自动回退。"), "取消", null,
-                new UiDialog.Action() { public void run(Dialog d) { } }, null, false, false);
-        LocalThemeEngine.locate(this, new LocalThemeEngine.Callback() {
-            public void onResult(ThemePack p, boolean located, String message) {
-                try { if (wait != null && wait.isShowing()) wait.dismiss(); } catch (Throwable ignored) { }
-                applyLocalTheme(p, located, message);
-            }
-        });
+        openLocatePage(true);
     }
 
-    private View simpleThemeText(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(12.5f);
-        t.setTextColor(UiTheme.pack().textDim);
-        t.setPadding(dp(16), dp(14), dp(16), dp(16));
-        return t;
-    }
-
-    private void showCityPicker() {
-        final UiList list = new UiList(this);
-        list.header("选择城市", "只换纹样与配色；不会记录坐标");
-        final Dialog[] ref = new Dialog[1];
-        final String[] q = { "" };
-        list.search("搜索城市，例如：重庆、杭州、三亚", new UiList.Query() {
-            public void onQuery(String text) { q[0] = text; fillCityRows(list, q[0], ref[0]); }
-        });
-        fillCityRows(list, "", null);
-        final Dialog d = UiDialog.show(this, "手动选择城市", list, "取消", null, new UiDialog.Action() {
-            public void run(Dialog dd) { }
-        }, null, true, true);
-        ref[0] = d;
-    }
-
-    private void fillCityRows(UiList list, String query, final Dialog dlg) {
-        if (list == null) return;
-        String q = query == null ? "" : query.trim();
-        list.clearRows();
-        list.section("全部城市");
-        int n = 0;
-        for (int i = 0; i < LocalThemeEngine.CITY_OPTIONS.length; i++) {
-            final String city = LocalThemeEngine.CITY_OPTIONS[i][0];
-            final String province = LocalThemeEngine.CITY_OPTIONS[i][1];
-            if (q.length() > 0 && !city.contains(q) && !province.contains(q)) continue;
-            boolean sel = city.equals(UiTheme.pack().city);
-            final UiRow row = new UiRow(this);
-            row.set(city, province, 0, sel ? "当前" : null, UiTheme.pack().accent, !sel, new View.OnClickListener() {
-                public void onClick(View v) {
-                    ThemePack p = LocalThemeEngine.applyManual(MainActivity.this, city, province);
-                    applyLocalTheme(p, true, "已切换为 " + p.title());
-                    try { if (dlg != null && dlg.isShowing()) dlg.dismiss(); } catch (Throwable ignored) { }
-                    themeDialogOpen = false;
+    private void openLocatePage(boolean autoStart) {
+        if (locateLayer != null) return;
+        themeDialogOpen = false;
+        try {
+            View page = LocatePage.build(this, new LocatePage.Host() {
+                public void onThemePack(ThemePack p, String message) {
+                    applyLocalTheme(p, p != null && p.located(), message);
                 }
-            });
-            if (list.rowCount() > 0) {
-                list.addRow(row);
-            } else {
-                list.addRow(row);
-            }
-            n++;
+            }, new Runnable() {
+                public void run() { closeLocatePage(); }
+            }, autoStart);
+            locateLayer = page;
+            ((ViewGroup) findViewById(android.R.id.content))
+                    .addView(page, new FrameLayout.LayoutParams(-1, -1));
+        } catch (Throwable t) {
+            locateLayer = null;
+            Toast.makeText(this, "定位页打开失败：" + t.getClass().getSimpleName(), Toast.LENGTH_LONG).show();
         }
-        list.showEmpty("没有匹配的城市，试试省名或城市名");
-        list.footer("未收录城市回退「山河云纹」，并保留城市名铭牌。");
+    }
+
+    private void closeLocatePage() {
+        if (locateLayer != null) {
+            try {
+                ((ViewGroup) findViewById(android.R.id.content)).removeView(locateLayer);
+            } catch (Throwable ignored) { }
+            locateLayer = null;
+        }
     }
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == LocalThemeEngine.REQ_LOCATION) {
-            boolean ok = false;
-            if (res != null) for (int r : res) if (r == android.content.pm.PackageManager.PERMISSION_GRANTED) { ok = true; break; }
-            if (ok) startLocationTheme();
-            else {
-                themeDialogOpen = false;
-                Toast.makeText(this, "未授权定位，继续使用通用主题；可手动选城市", Toast.LENGTH_LONG).show();
+            LocatePage.deliverPermissionResult(res);
+            if (!LocalThemeEngine.hasPermission(this)) {
+                Toast.makeText(this, "未授权定位，可手动选城市", Toast.LENGTH_LONG).show();
             }
         }
     }
+
 
     private void showSettings() {
         if (settingsLayer != null) return;
@@ -7934,7 +8017,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.20.2 · " + UiTheme.pack().title());
+        top.subtitle("4.21.1 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -8348,7 +8431,7 @@ public class MainActivity extends Activity {
                 fullscreenOn = on;
                 applyFullscreen(on);
                 applyImmersiveChrome(on);
-                Toast.makeText(this, on ? "已开启真全屏：状态栏、导航栏和浏览器上下栏自动收起，点屏幕顶/底边缘唤出"
+                Toast.makeText(this, on ? "已开启真全屏：右上角常驻「退出全屏 / 工具」，点工具可开窗口、菜单、脚本"
                         : "已退出全屏，状态栏和导航栏恢复", Toast.LENGTH_SHORT).show();
             } else if ("fast_cache".equals(key)) {
                 fastCache = on;
@@ -9638,6 +9721,8 @@ public class MainActivity extends Activity {
     private void injectWinFp(WebView vw, int idx) {
         if (vw == null) return;
         try { vw.evaluateJavascript(fpJs(fpOf(idx)), null); } catch (Throwable ignored) { }
+        /* 身份包里不带坐标：定位单独走闸门，避免城市中心模式被身份包覆盖 */
+        applyGeoOverride(vw);
     }
 
     /** 按 WebView 反查当前窗口再注入：排序/关窗后不会把身份包打到别的窗口 */

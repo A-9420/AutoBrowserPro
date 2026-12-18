@@ -48,6 +48,9 @@ public class SelfTest {
         section("窗口结构一致性");
         checkWindowStore();
 
+        section("定位链路（4.21）");
+        checkLocate();
+
         long ms = System.currentTimeMillis() - t0;
         StringBuilder head = new StringBuilder();
         head.append("自动浏览器 Pro 脚本兼容自检\n");
@@ -78,6 +81,56 @@ public class SelfTest {
         LOG.append("SKIP  ").append(name);
         if (why != null && why.length() > 0) LOG.append("  → ").append(why);
         LOG.append('\n');
+    }
+
+    /** 定位完整版：离线城市库、最近邻反查、省份归属、纹样族覆盖，逐项在设备上真跑一遍。 */
+    private static void checkLocate() {
+        int n = com.vmb.auto.ui.CityGeo.size();
+        if (n >= 300) ok("离线城市库 " + n + " 条"); else no("离线城市库条数", "只有 " + n + " 条，不足 300");
+
+        double[][] pts = {
+                {39.9042, 116.4074, 0}, // 北京
+                {31.2304, 121.4737, 0}, // 上海
+                {29.5630, 106.5505, 0}, // 重庆
+                {30.5728, 104.0668, 0}, // 成都
+                {43.8256, 87.6168, 0},  // 乌鲁木齐
+                {29.6520, 91.1721, 0},  // 拉萨
+                {18.2528, 109.5119, 0}, // 三亚
+                {45.8038, 126.5349, 0}  // 哈尔滨
+        };
+        String[] want = {"北京", "上海", "重庆", "成都", "乌鲁木齐", "拉萨", "三亚", "哈尔滨"};
+        for (int i = 0; i < pts.length; i++) {
+            com.vmb.auto.ui.CityGeo.City c = com.vmb.auto.ui.CityGeo.nearest(pts[i][0], pts[i][1]);
+            if (c == null) no("最近邻反查 " + want[i], "返回空");
+            else if (!want[i].equals(c.name)) no("最近邻反查 " + want[i], "返回了 " + c.name);
+            else if (com.vmb.auto.ui.CityGeo.nearestKm(pts[i][0], pts[i][1]) > 30d)
+                no("最近邻距离 " + want[i], "超过 30 公里");
+            else ok("最近邻反查 " + want[i] + "（" + Math.round(com.vmb.auto.ui.CityGeo.nearestKm(pts[i][0], pts[i][1])) + " km）");
+        }
+
+        if ("重庆".equals(com.vmb.auto.ui.CityGeo.provinceOf("重庆市"))) ok("省份归属：重庆");
+        else no("省份归属：重庆", "返回 " + com.vmb.auto.ui.CityGeo.provinceOf("重庆市"));
+
+        int pv = com.vmb.auto.ui.CityGeo.provinces().length;
+        if (pv >= 34) ok("省级行政区覆盖 " + pv + " 个"); else no("省级行政区覆盖", "只有 " + pv + " 个");
+
+        com.vmb.auto.ui.ThemePack t = com.vmb.auto.ui.ThemePack.forCity("杭州", "浙江", "西湖");
+        if ("water".equals(t.family)) ok("城市纹样族：杭州 → 江南"); else no("城市纹样族：杭州", "给到了 " + t.family);
+        if (t.title().contains("西湖")) ok("区县进标题：" + t.title()); else no("区县进标题", t.title());
+
+        com.vmb.auto.ui.ThemePack a1 = com.vmb.auto.ui.ThemePack.forCity("苏州", "江苏", "");
+        com.vmb.auto.ui.ThemePack a2 = com.vmb.auto.ui.ThemePack.forCity("苏州", "江苏", "");
+        if (a1.accent == a2.accent) ok("同城主题色稳定"); else no("同城主题色稳定", "两次结果不同");
+        com.vmb.auto.ui.ThemePack b1 = com.vmb.auto.ui.ThemePack.forCity("无锡", "江苏", "");
+        if (b1.accent != a1.accent) ok("同族不同城有区分"); else no("同族不同城有区分", "苏州与无锡主色完全相同");
+
+        if (com.vmb.auto.ui.ThemePack.familyCount() >= 15) ok("纹样族 " + com.vmb.auto.ui.ThemePack.familyCount() + " 个");
+        else no("纹样族数量", "" + com.vmb.auto.ui.ThemePack.familyCount());
+
+        com.vmb.auto.ui.LocalThemeEngine.Fix f = new com.vmb.auto.ui.LocalThemeEngine.Fix();
+        f.city = "重庆"; f.province = "重庆"; f.acc = 35f; f.source = "gps"; f.time = System.currentTimeMillis();
+        if (f.valid() && "35 米".equals(f.accText()) && f.fresh()) ok("定位结果展示字段");
+        else no("定位结果展示字段", f.accText() + " / fresh=" + f.fresh());
     }
 
     private static void checkTypeTable() {
