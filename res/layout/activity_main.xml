@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_app_gradient">
 
     <!-- 页面区：上下留出悬浮栏的位置 -->
     <FrameLayout
+        android:id="@+id/page_host"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:paddingLeft="6dp"
@@ -60,6 +62,7 @@
 
     <!-- 悬浮玻璃顶栏 -->
     <LinearLayout
+        android:id="@+id/top_bar"
         android:layout_width="match_parent"
         android:layout_height="50dp"
         android:layout_gravity="top"
@@ -131,6 +134,7 @@
 
     <!-- 悬浮玻璃底栏 -->
     <LinearLayout
+        android:id="@+id/bottom_bar"
         android:layout_width="match_parent"
         android:layout_height="62dp"
         android:layout_gravity="bottom"
