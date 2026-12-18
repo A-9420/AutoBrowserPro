@@ -60,6 +60,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import com.vmb.auto.ui.DepthBackdropView;
+import com.vmb.auto.ui.DreamUi;
 import com.vmb.auto.ui.LocalThemeEngine;
 import com.vmb.auto.ui.ThemePack;
 import com.vmb.auto.ui.UiDialog;
@@ -6802,66 +6803,63 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF2A2A2A, 0, 0));
+        card.setBackgroundDrawable(DreamUi.raised(this, 24, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
 
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(14);
-        t.setTextColor(0xFFFFFFFF);
-        t.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.addView(t);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(4), dp(2), dp(2), dp(4));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "DREAM UI  ·  CONFIRM", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView t = UiKit.text(this, title, 21f, UiTheme.pack().text);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(2), 0, 0);
+        titles.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(DreamUi.close(this, new Runnable() { public void run() { d.dismiss(); } }),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        View div = new View(this);
-        div.setBackgroundColor(0xFF8D909D);
-        card.addView(div, new LinearLayout.LayoutParams(-1, 1));
-
-        card.addView(content, new LinearLayout.LayoutParams(-1, -2));
-
-        View div2 = new View(this);
-        div2.setBackgroundColor(0xFF8D909D);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, 1);
-        dlp.topMargin = dp(10);
-        card.addView(div2, dlp);
+        LinearLayout contentBox = new LinearLayout(this);
+        contentBox.setOrientation(LinearLayout.VERTICAL);
+        contentBox.setPadding(dp(4), dp(6), dp(4), dp(6));
+        contentBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(contentBox, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setPadding(0, dp(8), 0, 0);
         String[] labels = new String[]{b1, b2, b3};
         final Runnable[] acts = new Runnable[]{a1, a2, a3};
         for (int i = 0; i < 3; i++) {
-            if (i > 0) {
-                View vd = new View(this);
-                vd.setBackgroundColor(0xFF8D909D);
-                footer.addView(vd, new LinearLayout.LayoutParams(1, -1));
-            }
-            TextView b = new TextView(this);
-            b.setText(labels[i]);
-            b.setTextSize(17);
-            b.setTextColor(0xFFEAEAEA);
-            b.setGravity(Gravity.CENTER);
-            footer.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1f));
             final int idx = i;
-            b.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    d.dismiss();
-                    if (acts[idx] != null) acts[idx].run();
-                }
+            TextView b = DreamUi.button(this, labels[i], i == 2 ? 0 : (i == 0 ? 2 : 1), new Runnable() {
+                public void run() { d.dismiss(); if (acts[idx] != null) acts[idx].run(); }
             });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            if (i > 0) lp.leftMargin = dp(8);
+            footer.addView(b, lp);
         }
-        card.addView(footer);
+        card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         int swd = getResources().getDisplayMetrics().widthPixels;
-        d.setContentView(card, new LinearLayout.LayoutParams((int) (swd * 0.85f), -2));
+        d.setContentView(card, new LinearLayout.LayoutParams((int) (swd * 0.90f), -2));
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
             WindowManager.LayoutParams wlp = w.getAttributes();
-            wlp.dimAmount = 0.32f;
+            wlp.dimAmount = 0.48f;
             w.setAttributes(wlp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
         d.show();
         Window w2 = d.getWindow();
-        if (w2 != null) w2.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.85f), WindowManager.LayoutParams.WRAP_CONTENT);
+        if (w2 != null) w2.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.90f), WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     private void writeScript(File f) {
@@ -7755,7 +7753,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.18 · " + UiTheme.pack().title());
+        top.subtitle("4.19 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -7801,21 +7799,23 @@ public class MainActivity extends Activity {
                 }
                 card = new LinearLayout(this);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setBackgroundDrawable(roundBox(0xB8162036, 0x33FFFFFF, 18));
+                card.setBackgroundDrawable(DreamUi.raised(this, 20, false));
                 card.setVisibility(View.GONE);
                 final LinearLayout cardRef = card;
                 final int groupCount = count;
                 TextView head = new TextView(this);
-                head.setText("▸  " + g + "（" + groupCount + " 项）");
-                head.setTextSize(12.5f);
-                head.setTextColor(UiTheme.pack().accent);
-                head.setPadding(dp(14), dp(13), dp(14), dp(11));
+                head.setText("▸  " + g + "　" + groupCount);
+                head.setTextSize(14f);
+                head.setTextColor(UiTheme.pack().text);
+                head.setTypeface(head.getTypeface(), android.graphics.Typeface.BOLD);
+                head.setBackgroundDrawable(UiKit.ghost(this, 18));
+                head.setPadding(dp(16), dp(14), dp(16), dp(14));
                 head.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {
                         TextView tv = (TextView) v;
                         boolean show = cardRef.getVisibility() != View.VISIBLE;
                         cardRef.setVisibility(show ? View.VISIBLE : View.GONE);
-                        tv.setText((show ? "▾  " : "▸  ") + g + "（" + groupCount + " 项）");
+                        tv.setText((show ? "▾  " : "▸  ") + g + "　" + groupCount);
                     }
                 });
                 settingsBody.addView(head);
@@ -7848,12 +7848,13 @@ public class MainActivity extends Activity {
     }
 
     private void paintSwitch(TextView v, boolean on) {
-        v.setText(on ? "开启" : "关闭");
-        v.setTextSize(11.5f);
+        v.setText(on ? "●  已开启" : "○  已关闭");
+        v.setTextSize(10.5f);
         v.setTextColor(on ? UiTheme.pack().onAccent : UiTheme.pack().textDim);
-        v.setBackgroundDrawable(on
-                ? UiKit.round(this, UiTheme.pack().accent, UiTheme.pack().accent, 15)
-                : UiKit.round(this, UiTheme.pack().surface2, UiTheme.pack().strokeSoft, 15));
+        v.setGravity(Gravity.CENTER);
+        v.setMinWidth(dp(66));
+        v.setPadding(dp(8), 0, dp(8), 0);
+        v.setBackgroundDrawable(on ? UiKit.primary(this) : UiKit.ghost(this, 14));
         try {
             v.setTypeface(v.getTypeface(), on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         } catch (Throwable ignored) { }
@@ -11615,89 +11616,83 @@ public class MainActivity extends Activity {
     /** 全工程统一卡片列表：序号圆标、标题/副标题、圆角描边、右侧箭头。 */
     private LinearLayout buildCardRow(int index, String text) {
         String raw = text == null ? "" : text;
-        if (raw.indexOf('\u0001') > 0) {
-            String st = raw.substring(0, raw.indexOf('\u0001')).trim();
-            String line = raw.substring(raw.indexOf('\u0001') + 1);
-            LinearLayout one = new LinearLayout(this);
-            one.setOrientation(LinearLayout.HORIZONTAL);
-            one.setGravity(Gravity.CENTER_VERTICAL);
-            one.setPadding(dp(10), dp(6), dp(12), dp(6));
-            one.setMinimumHeight(dp(48));
-            one.setBackgroundDrawable(roundBox(0xFF34495E, 0xFF7193C4, dp(16)));
-            TextView bd = new TextView(this);
-            bd.setText(String.valueOf(index + 1));
-            bd.setTextSize(12f);
-            bd.setTextColor(0xFFFFFFFF);
-            bd.setGravity(Gravity.CENTER);
-            int bc = st.startsWith("✓") ? 0xFF2E9E5B : (st.startsWith("×") ? 0xFFC9463C : 0xFFCC9A2B);
-            bd.setBackgroundDrawable(roundBox(bc, 0, dp(18)));
-            one.addView(bd, new LinearLayout.LayoutParams(dp(34), dp(34)));
-            TextView tv1 = new TextView(this);
-            tv1.setText(line);
-            tv1.setTextSize(13f);
-            tv1.setTextColor(0xFFF4F7FC);
-            tv1.setSingleLine(true);
-            tv1.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tv1.setPadding(dp(12), 0, dp(6), 0);
-            one.addView(tv1, new LinearLayout.LayoutParams(0, -2, 1f));
-            TextView ar = new TextView(this);
-            ar.setText("›");
-            ar.setTextSize(22f);
-            ar.setTextColor(0xFFB9D6FF);
-            ar.setGravity(Gravity.CENTER);
-            one.addView(ar, new LinearLayout.LayoutParams(dp(22), dp(36)));
-            return one;
-        }
         String title = raw, sub = "第 " + (index + 1) + " 项";
-        int nl = raw.indexOf('\n');
-        if (nl >= 0) { title = raw.substring(0, nl); sub = raw.substring(nl + 1); }
-        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("((?:\\d{1,3}\\.){3}\\d{1,3}:\\d{2,5})").matcher(raw);
-        if (pm.find()) {
-            title = pm.group(1);
-            sub = raw.replace(title, "").replace("　", " ").trim();
+        String state = "";
+        if (raw.indexOf('\u0001') > 0) {
+            state = raw.substring(0, raw.indexOf('\u0001')).trim();
+            String line = raw.substring(raw.indexOf('\u0001') + 1);
+            title = line;
+            sub = "";
+        } else {
+            int nl = raw.indexOf('\n');
+            if (nl >= 0) { title = raw.substring(0, nl); sub = raw.substring(nl + 1); }
         }
+        java.util.regex.Matcher pm = java.util.regex.Pattern.compile("((?:\\d{1,3}\\.){3}\\d{1,3}:\\d{2,5})").matcher(title);
+        if (pm.find()) {
+            String ip = pm.group(1);
+            title = ip;
+            String tail = raw.replace(ip, "").replace("\u3000", " ").trim();
+            sub = tail.length() == 0 ? sub : tail;
+        }
+
+        int accent = UiTheme.pack().accent;
+        if (state.startsWith("✓")) accent = UiTheme.pack().success;
+        else if (state.startsWith("×")) accent = UiTheme.pack().danger;
+        else if (state.startsWith("○")) accent = UiTheme.pack().warn;
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), dp(6), dp(12), dp(6));
-        row.setMinimumHeight(dp(54));
-        row.setBackgroundDrawable(roundBox(0xFF34495E, 0xFF7193C4, dp(16)));
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setMinimumHeight(dp(64));
+        row.setBackgroundDrawable(DreamUi.raised(this, 18, state.length() > 0));
+        row.setElevation(dp(4));
+        try { row.setClipToOutline(true); } catch (Throwable ignored) { }
+
+        LinearLayout badgeBox = new LinearLayout(this);
+        badgeBox.setGravity(Gravity.CENTER);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{UiTheme.blend(accent, 0xFFFFFFFF, 0.25f), accent});
+        bg.setCornerRadius(dp(13));
+        bg.setStroke(dp(1), UiTheme.alpha(accent, 0xB0));
+        badgeBox.setBackgroundDrawable(bg);
         TextView badge = new TextView(this);
-        badge.setText(String.valueOf(index + 1));
-        badge.setTextSize(12f);
-        badge.setTextColor(0xFFFFFFFF);
+        badge.setText(state.length() > 0 ? state.substring(0, 1) : (index < 9 ? "0" + (index + 1) : String.valueOf(index + 1)));
+        badge.setTextSize(state.length() > 0 ? 16f : 11f);
+        badge.setTextColor(UiTheme.pack().onAccent);
         badge.setGravity(Gravity.CENTER);
-        String stt = sub == null ? "" : sub.trim();
-        int bc = 0xFF5795F2;
-        if (stt.startsWith("✓")) bc = 0xFF2E9E5B;
-        else if (stt.startsWith("×")) bc = 0xFFC9463C;
-        else if (stt.startsWith("○")) bc = 0xFFCC9A2B;
-        badge.setBackgroundDrawable(roundBox(bc, 0, dp(18)));
-        row.addView(badge, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        badge.setTypeface(badge.getTypeface(), android.graphics.Typeface.BOLD);
+        badgeBox.addView(badge, new LinearLayout.LayoutParams(-1, -1));
+        row.addView(badgeBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), 0, dp(6), 0);
+
         TextView tv = new TextView(this);
         tv.setText(title);
         tv.setTextSize(13.5f);
-        tv.setTextColor(0xFFF4F7FC);
+        tv.setTextColor(UiTheme.pack().text);
+        tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         body.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+
         TextView sv = new TextView(this);
-        sv.setText(sub.length() == 0 ? "已就绪" : sub);
+        sv.setText(sub.length() == 0 ? (state.length() > 0 ? "已检测" : "已就绪") : sub);
         sv.setTextSize(10.5f);
-        sv.setTextColor(0xFFB9C9DD);
+        sv.setTextColor(UiTheme.pack().textDim);
         sv.setMaxLines(2);
         sv.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        sv.setPadding(0, dp(3), 0, 0);
+        sv.setPadding(0, dp(4), 0, 0);
         body.addView(sv, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1f);
-        row.addView(body, bp);
+
+        row.addView(body, new LinearLayout.LayoutParams(0, -2, 1f));
+
         TextView arrow = new TextView(this);
         arrow.setText("›");
-        arrow.setTextSize(24f);
-        arrow.setTextColor(0xFFB9D6FF);
+        arrow.setTextSize(22f);
+        arrow.setTextColor(UiTheme.pack().accent);
         arrow.setGravity(Gravity.CENTER);
         row.addView(arrow, new LinearLayout.LayoutParams(dp(24), dp(40)));
         return row;
@@ -11705,11 +11700,12 @@ public class MainActivity extends Activity {
 
     private void styleCardList(ListView lv) {
         lv.setDivider(null);
-        lv.setDividerHeight(dp(8));
-        lv.setPadding(dp(2), dp(4), dp(2), dp(8));
+        lv.setDividerHeight(dp(10));
+        lv.setPadding(dp(2), dp(6), dp(2), dp(12));
         lv.setClipToPadding(false);
         lv.setSelector(new ColorDrawable(0));
         lv.setCacheColorHint(0);
+        lv.setVerticalScrollBarEnabled(false);
     }
 
     private class CardAdapter extends ArrayAdapter<String> {
@@ -11723,10 +11719,15 @@ public class MainActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextSize(11.5f);
-        tv.setTextColor(0xFFD7DEE7);
+        tv.setTextColor(UiTheme.pack().text);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(10), dp(7), dp(10), dp(7));
-        tv.setBackgroundDrawable(roundBox(0xFF33383F, 0xFF434A53, 2));
+        tv.setSingleLine(true);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setPadding(dp(12), 0, dp(12), 0);
+        tv.setMinHeight(dp(38));
+        tv.setBackgroundDrawable(UiKit.secondary(this));
+        tv.setElevation(dp(3));
+        tv.setOnTouchListener(new UiKit.DepthTouchListener(0.96f));
         tv.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { if (r != null) r.run(); }
         });
@@ -11741,8 +11742,9 @@ public class MainActivity extends Activity {
     }
 
     private void markPill(TextView p, boolean on) {
-        p.setTextColor(on ? 0xFF1B1E23 : 0xFFD7DEE7);
-        p.setBackgroundDrawable(on ? roundBox(0xFF7B92FF, 0, 2) : roundBox(0xFF33383F, 0xFF434A53, 2));
+        p.setTextColor(on ? UiTheme.pack().onAccent : UiTheme.pack().textDim);
+        p.setBackgroundDrawable(on ? UiKit.primary(this) : UiKit.secondary(this));
+        p.setElevation(dp(on ? 5 : 2));
     }
 
     private void addPill(LinearLayout row, TextView p) {
@@ -11753,10 +11755,13 @@ public class MainActivity extends Activity {
 
     private TextView sectionLabel(String t) {
         TextView tv = new TextView(this);
-        tv.setText(t);
-        tv.setTextSize(11.5f);
-        tv.setTextColor(0xFF9AA6B2);
-        tv.setPadding(0, dp(10), 0, dp(2));
+        String s = t == null ? "" : t.replace("【", "").replace("】", "").trim();
+        tv.setText(s.toUpperCase());
+        tv.setTextSize(10.5f);
+        tv.setTextColor(UiTheme.pack().accent);
+        try { tv.setLetterSpacing(0.16f); } catch (Throwable ignored) { }
+        tv.setTypeface(tv.getTypeface(), android.graphics.Typeface.BOLD);
+        tv.setPadding(dp(2), dp(14), dp(2), dp(6));
         return tv;
     }
 
@@ -11849,37 +11854,39 @@ public class MainActivity extends Activity {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
+        card.setBackgroundDrawable(DreamUi.raised(this, 26, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(14), dp(10), dp(8), dp(4));
-        TextView title = new TextView(this);
-        title.setText("页面属性");
-        title.setTextSize(15);
-        title.setTextColor(0xFFFFFFFF);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView revert = new TextView(this);
-        revert.setText("还原页面");
-        revert.setTextSize(12.5f);
-        revert.setTextColor(0xFFFFA6A6);
-        revert.setPadding(dp(8), dp(4), dp(8), dp(4));
-        revert.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "PAGE  /  INSPECTOR", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView title = UiKit.text(this, "页面属性", 23f, UiTheme.pack().text);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        title.setPadding(0, dp(2), 0, 0);
+        titles.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(DreamUi.close(this, new Runnable() { public void run() { dlg.dismiss(); } }),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        quick.setPadding(dp(2), dp(2), dp(2), dp(6));
+        TextView revert = DreamUi.button(this, "还原页面", 2, new Runnable() {
+            public void run() {
                 dlg.dismiss();
                 try { web.reload(); } catch (Exception ignored) { }
                 Toast.makeText(MainActivity.this, "已重新加载，改动已还原", Toast.LENGTH_SHORT).show();
             }
         });
-        head.addView(revert, new LinearLayout.LayoutParams(-2, -2));
-        TextView copy = new TextView(this);
-        copy.setText("复制");
-        copy.setTextSize(12.5f);
-        copy.setTextColor(0xFF7B92FF);
-        copy.setPadding(dp(8), dp(4), dp(10), dp(4));
-        copy.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+        TextView copy = DreamUi.button(this, "复制报告", 1, new Runnable() {
+            public void run() {
                 try {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     cm.setPrimaryClip(android.content.ClipData.newPlainText("页面属性", pageReport(o)));
@@ -11887,43 +11894,53 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
         });
-        head.addView(copy, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        quick.addView(revert, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        qlp.leftMargin = dp(8);
+        quick.addView(copy, qlp);
+        card.addView(quick, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.setPadding(dp(2), dp(2), dp(2), dp(6));
+        String[] labs = {"正文", "图片", "链接", "节点"};
+        String[] vals = {String.valueOf(o.optInt("chars")), String.valueOf(o.optInt("img")),
+                String.valueOf(o.optInt("link")), String.valueOf(o.optInt("el"))};
+        int[] colors = {UiTheme.pack().accent, UiTheme.pack().success, UiTheme.pack().warn, UiTheme.pack().accent2};
+        for (int i = 0; i < 4; i++) {
+            LinearLayout tile = DreamUi.stat(this, labs[i], vals[i], colors[i]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = dp(6);
+            stats.addView(tile, lp);
+        }
+        card.addView(stats, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout info = DreamUi.panel(this);
+        info.setPadding(dp(13), dp(10), dp(13), dp(8));
+        String pageTitle = o.optString("title", "（无标题）");
+        String pageUrl = o.optString("url", "");
+        info.addView(DreamUi.data(this, "标题", pageTitle), new LinearLayout.LayoutParams(-1, -2));
+        info.addView(DreamUi.data(this, "网址", cutMid(pageUrl, 78)), new LinearLayout.LayoutParams(-1, -2));
+        String status = "字符集 " + o.optString("cs", "?") + "　·　状态 " + o.optString("rd", "?") + "　·　"
+                + (lastSpent > 0 ? "加载 " + lastSpent + " ms" : "加载完成");
+        TextView st = UiKit.text(this, status, 10.5f, UiTheme.pack().textDim);
+        st.setPadding(0, dp(4), 0, 0);
+        info.addView(st, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(info, new LinearLayout.LayoutParams(-1, -2));
+
+        final EditText search = darkInput("搜索元素", "文字 / 标签 / id", "");
+        card.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
 
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(14), dp(6), dp(10), dp(8));
+        body.setPadding(dp(2), dp(4), dp(2), dp(4));
 
-        TextView info = new TextView(this);
-        info.setText(pageSummary(o));
-        info.setTextSize(11.5f);
-        info.setTextColor(0xFFCBD2DC);
-        info.setLineSpacing(dp(2), 1f);
-        info.setTextIsSelectable(true);
-        body.addView(info, new LinearLayout.LayoutParams(-1, -2));
-
-        final EditText search = new EditText(this);
-        search.setHint("搜索元素：文字 / 标签 / id");
-        search.setSingleLine(true);
-        search.setTextSize(12f);
-        search.setTextColor(0xFFEDEDED);
-        search.setHintTextColor(0xFF7C858F);
-        search.setBackgroundDrawable(roundBox(0xFF23262B, 0xFF3F4550, 2));
-        search.setPadding(dp(10), dp(6), dp(10), dp(6));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-        slp.topMargin = dp(8);
-        body.addView(search, slp);
-
-        body.addView(sectionLabel("【页面操作】"), new LinearLayout.LayoutParams(-1, -2));
+        body.addView(DreamUi.group(this, "页面操作"), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout r0 = pillRow();
-        addPill(r0, pill("点页取元素：点页面上任一处直接选中", new Runnable() {
-            public void run() {
-                pageRun(JS_PICK, "已开启点选，回页面点你要的元素");
-            }
+        addPill(r0, pill("点页取元素", new Runnable() {
+            public void run() { pageRun(JS_PICK, "已开启点选，回页面点你要的元素"); }
         }));
-        body.addView(r0, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout r1 = pillRow();
-        addPill(r1, pill("隐藏浮层", new Runnable() {
+        addPill(r0, pill("隐藏浮层", new Runnable() {
             public void run() {
                 pageRun("(function(){var n=0,a=document.getElementsByTagName('*');"
                         + "for(var i=0;i<a.length;i++){var e=a[i];try{var cs=getComputedStyle(e);"
@@ -11932,13 +11949,16 @@ public class MainActivity extends Activity {
                         + "e.style.display='none';n++;}}catch(x){}}return n;})()", "已隐藏遮挡层");
             }
         }));
-        addPill(r1, pill("显示全部", new Runnable() {
+        addPill(r0, pill("显示全部", new Runnable() {
             public void run() {
                 pageRun("(function(){var n=0,a=document.getElementsByTagName('*');"
                         + "for(var i=0;i<a.length;i++){var e=a[i];"
                         + "if(e.style&&e.style.display==='none'){e.style.display='';n++;}}return n;})()", "已恢复被隐藏的元素");
             }
         }));
+        body.addView(r0, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout r1 = pillRow();
         addPill(r1, pill("标出链接", new Runnable() {
             public void run() {
                 pageRun("(function(){var a=document.links;for(var i=0;i<a.length;i++){a[i].style.outline='2px solid #ff3b30';}return a.length;})()", "已标出全部链接");
@@ -11949,15 +11969,15 @@ public class MainActivity extends Activity {
                 pageRun("(function(){var a=document.images;for(var i=0;i<a.length;i++){a[i].style.outline='2px solid #34c759';}return a.length;})()", "已标出全部图片");
             }
         }));
-        body.addView(r1, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout r2 = pillRow();
-        addPill(r2, pill("字号 +", new Runnable() {
+        addPill(r1, pill("字号 +", new Runnable() {
             public void run() {
                 pageRun("(function(){var z=parseFloat(document.body.getAttribute('data-abz')||'1');z=Math.min(z+0.1,2.5);"
                         + "document.body.setAttribute('data-abz',z);document.body.style.zoom=z;return z;})()", "字号已放大");
             }
         }));
+        body.addView(r1, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout r2 = pillRow();
         addPill(r2, pill("字号 -", new Runnable() {
             public void run() {
                 pageRun("(function(){var z=parseFloat(document.body.getAttribute('data-abz')||'1');z=Math.max(z-0.1,0.5);"
@@ -12001,11 +12021,9 @@ public class MainActivity extends Activity {
 
         LinearLayout r4 = pillRow();
         addPill(r4, pill("滚动置顶", new Runnable() {
-            public void run() {
-                pageRun("window.scrollTo(0,0)", "已回到页首");
-            }
+            public void run() { pageRun("window.scrollTo(0,0)", "已回到页首"); }
         }));
-        addPill(r4, pill("撤销上一步", new Runnable() {
+        addPill(r4, pill("撤销一步", new Runnable() {
             public void run() {
                 try {
                     web.evaluateJavascript(JS_UNDO, new android.webkit.ValueCallback<String>() {
@@ -12019,23 +12037,19 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
         }));
-        body.addView(r4, new LinearLayout.LayoutParams(-1, -2));
-
-        LinearLayout r5 = pillRow();
-        addPill(r5, pill("刷新本页", new Runnable() {
+        addPill(r4, pill("刷新本页", new Runnable() {
             public void run() {
                 web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
                 web.reload();
                 Toast.makeText(MainActivity.this, "已按最新内容重新加载", Toast.LENGTH_SHORT).show();
             }
         }));
-        body.addView(r5, new LinearLayout.LayoutParams(-1, -2));
-        /* 秒开缓存 / 拦APP / 自动清弹层 / 翻译 / 规则设置 都属于应用级开关，已挪到「设置」里 */
+        body.addView(r4, new LinearLayout.LayoutParams(-1, -2));
 
         JSONArray items = o.optJSONArray("items");
         int n = items == null ? 0 : items.length();
 
-        body.addView(sectionLabel("【元素】按类型过滤"), new LinearLayout.LayoutParams(-1, -2));
+        body.addView(DreamUi.group(this, "元素筛选"), new LinearLayout.LayoutParams(-1, -2));
         final LinearLayout krow = pillRow();
         final String[] kNames = { "全部", "标题", "图片", "链接", "控件" };
         final int[] kCur = { 0 };
@@ -12050,11 +12064,8 @@ public class MainActivity extends Activity {
         }
         body.addView(krow, new LinearLayout.LayoutParams(-1, -2));
 
-        final TextView sh = new TextView(this);
-        sh.setText("共 " + n + " 个元素，点一行 → 查看/修改");
-        sh.setTextSize(11.5f);
-        sh.setTextColor(0xFF9AA6B2);
-        sh.setPadding(0, dp(8), 0, dp(2));
+        final TextView sh = UiKit.text(this, "共 " + n + " 个元素，点一行查看 / 修改", 10.5f, UiTheme.pack().textDim);
+        sh.setPadding(dp(4), dp(8), dp(4), dp(4));
         body.addView(sh, new LinearLayout.LayoutParams(-1, -2));
 
         final LinearLayout els = new LinearLayout(this);
@@ -12069,33 +12080,54 @@ public class MainActivity extends Activity {
             final String kind = it.optString("k", "n");
             final String label = it.optString("l", "?");
             final String text = it.optString("t", "");
-            String mark = kind.equals("h") ? "H " : kind.equals("i") ? "图 " : kind.equals("a") ? "链 "
-                    : kind.equals("f") ? "表 " : "控 ";
-            TextView row = new TextView(this);
-            row.setText(mark + label + (text.length() > 0 ? " · " + text : ""));
-            row.setTextSize(12f);
-            row.setTextColor(0xFFDDE3EA);
-            row.setSingleLine(true);
-            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            row.setPadding(dp(2), dp(7), dp(2), dp(7));
+            String mark = kind.equals("h") ? "H" : kind.equals("i") ? "图" : kind.equals("a") ? "链"
+                    : kind.equals("f") ? "表" : "控";
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(10), dp(8));
+            row.setBackgroundDrawable(DreamUi.raised(this, 14, false));
+            row.setElevation(dp(2));
+            TextView badge = UiKit.text(this, mark, 10f, UiTheme.pack().accent);
+            badge.setGravity(Gravity.CENTER);
+            badge.setTypeface(badge.getTypeface(), android.graphics.Typeface.BOLD);
+            badge.setBackgroundDrawable(UiKit.chip(this, true));
+            row.addView(badge, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView tv = UiKit.text(this, label, 12f, UiTheme.pack().text);
+            tv.setSingleLine(true);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            col.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+            if (text.length() > 0) {
+                TextView sv = UiKit.text(this, text, 10f, UiTheme.pack().textDim);
+                sv.setSingleLine(true);
+                sv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                sv.setPadding(0, dp(2), 0, 0);
+                col.addView(sv, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+            clp.leftMargin = dp(10);
+            row.addView(col, clp);
+            TextView ar = UiKit.text(this, "›", 18f, UiTheme.pack().accent);
+            ar.setGravity(Gravity.CENTER);
+            row.addView(ar, new LinearLayout.LayoutParams(dp(20), -2));
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { showElOps(ix, kind, label, text); }
             });
-            els.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            View ln = new View(this);
-            ln.setBackgroundColor(0xFF31363D);
-            els.addView(ln, new LinearLayout.LayoutParams(-1, 1));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.bottomMargin = dp(8);
+            els.addView(row, rlp);
             rows.add(row);
             keys.add((mark + label + " " + text + " " + kind).toLowerCase());
             rkinds.add(kind);
         }
         body.addView(els, new LinearLayout.LayoutParams(-1, -2));
 
-        final TextView empty = new TextView(this);
-        empty.setText("（没有匹配的元素）");
-        empty.setTextSize(12f);
-        empty.setTextColor(0xFF9AA6B2);
-        empty.setPadding(dp(2), dp(10), dp(2), dp(10));
+        final TextView empty = UiKit.text(this, "没有匹配的元素", 12f, UiTheme.pack().textDim);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(dp(2), dp(18), dp(2), dp(18));
         empty.setVisibility(View.GONE);
         body.addView(empty, new LinearLayout.LayoutParams(-1, -2));
 
@@ -12126,28 +12158,28 @@ public class MainActivity extends Activity {
         sv.setFadingEdgeLength(0);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(body, new LinearLayout.LayoutParams(-1, -2));
-        int svH = Math.max(dp(360), Math.min(dp(520), (int) (getResources().getDisplayMetrics().heightPixels * 0.66f)));
+        int svH = Math.max(dp(330), Math.min(dp(520), (int) (getResources().getDisplayMetrics().heightPixels * 0.62f)));
         card.addView(sv, new LinearLayout.LayoutParams(-1, svH));
 
-        View div = new View(this);
-        div.setBackgroundColor(0xFF3A4048);
-        card.addView(div, new LinearLayout.LayoutParams(-1, 1));
-        TextView close = new TextView(this);
-        close.setText("关闭");
-        close.setTextSize(14);
-        close.setTextColor(0xFFEDEDED);
-        close.setGravity(Gravity.CENTER);
-        close.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { dlg.dismiss(); }
-        });
-        card.addView(close, new LinearLayout.LayoutParams(-1, dp(44)));
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setPadding(0, dp(8), 0, 0);
+        TextView close = DreamUi.button(this, "关闭", 0, new Runnable() { public void run() { dlg.dismiss(); } });
+        footer.addView(close, new LinearLayout.LayoutParams(-1, dp(44)));
+        card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
-        dlg.setContentView(card, new LinearLayout.LayoutParams(dp(345), -2));
+        int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+        dlg.setContentView(card, new LinearLayout.LayoutParams(w, -2));
         dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
             public void onDismiss(DialogInterface dd) { if (pageCardDlg == dlg) pageCardDlg = null; }
         });
         pageCardDlg = dlg;
         dlg.show();
+        Window dw = dlg.getWindow();
+        if (dw != null) {
+            dw.setBackgroundDrawable(new ColorDrawable(0));
+            dw.setLayout(w, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
     }
 
     private String pageSummary(JSONObject o) {
@@ -12783,138 +12815,46 @@ public class MainActivity extends Activity {
 
     /** 单条日志的编辑窗口：可改字、可粘贴、可还原 */
     private void showLogEdit(final int ix, final String oldLine, final Runnable after) {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
-
-        TextView t = new TextView(this);
-        t.setText("编辑这一条日志");
-        t.setTextSize(14);
-        t.setTextColor(0xFFFFFFFF);
-        t.setPadding(dp(14), dp(12), dp(14), dp(6));
-        card.addView(t, new LinearLayout.LayoutParams(-1, -2));
-
-        final EditText et = new EditText(this);
-        et.setTextSize(12.5f);
-        et.setTextColor(0xFF17212F);
-        et.setHintTextColor(0xFF97A1B2);
-        et.setBackgroundDrawable(roundBox(0xFFFFFFFF, 0xFFB4BAC4, 4));
-        et.setPadding(dp(9), dp(7), dp(9), dp(7));
-        et.setText(oldLine);
+        final EditText et = darkInput("日志内容", "可以改文字，也可以长按粘贴", oldLine);
         et.setSingleLine(false);
-        et.setMinLines(3);
+        et.setMinLines(4);
+        et.setMaxLines(10);
         et.setGravity(Gravity.TOP | Gravity.START);
-        et.setHint("可以改文字，也可以长按粘贴");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(14), dp(2), dp(14), dp(8));
-        card.addView(et, lp);
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(10), dp(2), dp(10), dp(8));
-
-        TextView paste = new TextView(this);
-        paste.setText("粘贴");
-        paste.setTextSize(12.5f);
-        paste.setTextColor(0xFF7B92FF);
-        paste.setGravity(Gravity.CENTER);
-        paste.setPadding(0, dp(11), 0, dp(11));
-        paste.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                String c = clipText();
-                if (c.length() == 0) { Toast.makeText(MainActivity.this, "剪贴板是空的：先把脚本文本复制到剪贴板再导入", Toast.LENGTH_SHORT).show(); return; }
-                int s = Math.max(0, et.getSelectionStart());
-                int e = Math.max(s, et.getSelectionEnd());
-                et.getText().replace(s, e, c);
-            }
-        });
-        bar.addView(paste, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView undoEdit = new TextView(this);
-        undoEdit.setText("还原");
-        undoEdit.setTextSize(12.5f);
-        undoEdit.setTextColor(0xFFB9C1CD);
-        undoEdit.setGravity(Gravity.CENTER);
-        undoEdit.setPadding(0, dp(11), 0, dp(11));
-        undoEdit.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { et.setText(oldLine); }
-        });
-        bar.addView(undoEdit, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView cancelBtn = new TextView(this);
-        cancelBtn.setText("取消");
-        cancelBtn.setTextSize(12.5f);
-        cancelBtn.setTextColor(0xFFB9C1CD);
-        cancelBtn.setGravity(Gravity.CENTER);
-        cancelBtn.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { d.dismiss(); }
-        });
-        bar.addView(cancelBtn, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView save = new TextView(this);
-        save.setText("保存");
-        save.setTextSize(12.5f);
-        save.setTextColor(0xFF8FD8A0);
-        save.setGravity(Gravity.CENTER);
-        save.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        TextView tip = UiKit.text(this, "这一条只影响本机日志记录，不会改动脚本或网页。", 10.5f, UiTheme.pack().textDim);
+        tip.setPadding(dp(2), 0, dp(2), dp(6));
+        wrap.addView(tip, new LinearLayout.LayoutParams(-1, -2));
+        wrap.addView(et, new LinearLayout.LayoutParams(-1, dp(220)));
+        final Runnable[] acts = new Runnable[2];
+        acts[1] = new Runnable() {
+            public void run() {
                 String nv = et.getText().toString();
                 java.util.List<String> ls = logLines();
                 if (ix >= 0 && ix < ls.size()) ls.set(ix, nv.trim());
                 writeLogLines(ls);
                 if (logView != null && logView.getVisibility() == View.VISIBLE) logView.setText("");
-                d.dismiss();
                 if (after != null) after.run();
                 Toast.makeText(MainActivity.this, "已保存这一条", Toast.LENGTH_SHORT).show();
             }
-        });
-        bar.addView(save, new LinearLayout.LayoutParams(0, -2, 1f));
-        card.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-
-        d.setContentView(card, new LinearLayout.LayoutParams(dp(320), -2));
-        d.show();
+        };
+        darkDialog("编辑日志", wrap, new String[]{"取消", "保存"}, acts);
     }
 
     /** 单条日志的操作菜单 */
     private void showLogOps(final int ix, final String line, final Runnable after) {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
-
-        TextView t = new TextView(this);
-        t.setText("这一条日志");
-        t.setTextSize(14);
-        t.setTextColor(0xFFFFFFFF);
-        t.setPadding(dp(14), dp(12), dp(14), dp(2));
-        card.addView(t, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView sub = new TextView(this);
-        sub.setText(cut(line, 90));
-        sub.setTextSize(11);
-        sub.setTextColor(0xFF9AA3B0);
-        sub.setPadding(dp(14), dp(2), dp(14), dp(8));
-        card.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView sub = UiKit.text(this, cut(line, 110), 11.5f, UiTheme.pack().textDim);
+        sub.setLineSpacing(dp(2), 1f);
+        sub.setPadding(dp(2), 0, dp(2), dp(8));
+        box.addView(sub, new LinearLayout.LayoutParams(-1, -2));
 
         String[] items = {"复制这一条", "编辑这一条", "删除这一条", "再复制一份到末尾"};
         for (int i = 0; i < items.length; i++) {
             final int k = i;
-            TextView it = new TextView(this);
-            it.setText(items[i]);
-            it.setTextSize(13);
-            it.setTextColor(k == 2 ? 0xFFFF8A8A : 0xFFE6EAF0);
-            it.setGravity(Gravity.CENTER);
-            it.setPadding(dp(10), dp(11), dp(10), dp(11));
-            it.setBackgroundDrawable(roundBox(0xFF333842, 0, 3));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.setMargins(dp(12), dp(4), dp(12), dp(4));
-            it.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    d.dismiss();
+            TextView it = DreamUi.button(this, items[i], k == 2 ? 3 : 1, new Runnable() {
+                public void run() {
                     if (k == 0) {
                         copyToClip(line);
                     } else if (k == 1) {
@@ -12935,24 +12875,11 @@ public class MainActivity extends Activity {
                     }
                 }
             });
-            card.addView(it, lp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+            lp.bottomMargin = dp(8);
+            box.addView(it, lp);
         }
-
-        TextView cancel = new TextView(this);
-        cancel.setText("取消");
-        cancel.setTextSize(13);
-        cancel.setTextColor(0xFFB9C1CD);
-        cancel.setGravity(Gravity.CENTER);
-        cancel.setPadding(0, dp(10), 0, dp(10));
-        cancel.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { d.dismiss(); }
-        });
-        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, -2);
-        lp2.setMargins(dp(12), dp(6), dp(12), dp(6));
-        card.addView(cancel, lp2);
-
-        d.setContentView(card, new LinearLayout.LayoutParams(dp(300), -2));
-        d.show();
+        showDark("这一条日志", box, "关闭", new Runnable() { public void run() { } });
     }
 
     /** 把日志铺成一行一条（可点、可筛选） */
@@ -12969,46 +12896,81 @@ public class MainActivity extends Activity {
         java.util.List<String> ls = logLines();
         String kw = filter == null ? "" : filter.trim().toLowerCase(Locale.CHINA);
         int shown = 0;
+        int errors = 0;
         for (int i = 0; i < ls.size(); i++) {
             final int ix = i;
             final String line = ls.get(i);
+            boolean bad = line.contains("失败") || line.contains("错误") || line.contains("异常") || line.contains("崩溃");
+            if (bad) errors++;
             if (kw.length() > 0 && !line.toLowerCase(Locale.CHINA).contains(kw)) continue;
             shown++;
-            TextView row = new TextView(this);
-            row.setText(line);
-            row.setTextSize(11.5f);
-            row.setTextColor(line.contains("失败") || line.contains("错误") ? 0xFFFF9A9A : 0xFFCBD2DC);
-            row.setLineSpacing(dp(2), 1f);
-            row.setPadding(dp(14), dp(7), dp(14), dp(7));
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(9), dp(10), dp(9));
+            row.setBackgroundDrawable(DreamUi.raised(this, 15, bad));
+            row.setElevation(dp(2));
+
+            String time = "";
+            String msg = line;
+            if (line.startsWith("[") && line.indexOf(']') > 0) {
+                time = line.substring(1, line.indexOf(']'));
+                msg = line.substring(line.indexOf(']') + 1).trim();
+            }
+            TextView t = UiKit.text(this, time.length() == 0 ? "LOG" : time, 10f,
+                    bad ? UiTheme.pack().danger : UiTheme.pack().accent);
+            t.setGravity(Gravity.CENTER);
+            t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+            t.setBackgroundDrawable(UiKit.chip(this, bad));
+            t.setPadding(dp(4), dp(2), dp(4), dp(2));
+            row.addView(t, new LinearLayout.LayoutParams(dp(62), dp(34)));
+
+            TextView body = UiKit.text(this, msg, 11.5f,
+                    bad ? UiTheme.pack().danger : UiTheme.pack().text);
+            body.setLineSpacing(dp(2), 1f);
+            body.setMaxLines(6);
+            body.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, -2, 1f);
+            blp.leftMargin = dp(10);
+            row.addView(body, blp);
+
+            TextView more = UiKit.text(this, "⋯", 16f, UiTheme.pack().textFaint);
+            more.setGravity(Gravity.CENTER);
+            row.addView(more, new LinearLayout.LayoutParams(dp(24), dp(34)));
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { showLogOps(ix, line, refresh); }
             });
             row.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) { copyToClip(line); return true; }
             });
-            box.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            View div = new View(this);
-            div.setBackgroundColor(0xFF2F343C);
-            box.addView(div, new LinearLayout.LayoutParams(-1, dp(1)));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            rlp.bottomMargin = dp(8);
+            box.addView(row, rlp);
         }
         if (shown == 0) {
-            TextView empty = new TextView(this);
-            empty.setText(kw.length() > 0 ? "（没有匹配的日志）" : "（暂无日志）");
-            empty.setTextSize(11.5f);
-            empty.setTextColor(0xFF8E96A2);
-            empty.setPadding(dp(14), dp(14), dp(14), dp(14));
+            TextView empty = UiKit.text(this, kw.length() > 0 ? "没有匹配的日志" : "暂无日志", 12f, UiTheme.pack().textDim);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(12), dp(28), dp(12), dp(28));
             box.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         }
         try {
+            owner.getWindow().getDecorView();
+            TextView total = (TextView) owner.getWindow().getDecorView().findViewWithTag("log_total_val");
+            TextView err = (TextView) owner.getWindow().getDecorView().findViewWithTag("log_err_val");
+            TextView hit = (TextView) owner.getWindow().getDecorView().findViewWithTag("log_hit_val");
+            if (total != null) total.setText(String.valueOf(ls.size()));
+            if (err != null) err.setText(String.valueOf(errors));
+            if (hit != null) hit.setText(String.valueOf(shown));
             final int rows = shown;
             sv.post(new Runnable() {
                 public void run() {
                     LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) sv.getLayoutParams();
-                    p.height = dp(Math.min(380, Math.max(96, rows * 32 + 8)));
+                    p.height = dp(Math.min(460, Math.max(120, rows * 54 + 8)));
                     sv.setLayoutParams(p);
                 }
             });
-        } catch (Exception ignored) { }
+        } catch (Throwable ignored) { }
         final ScrollView fsv = sv;
         final int prevY = keep[0];
         final boolean atBottom = keep[1] == 1 || keep[0] == 0;
@@ -13069,44 +13031,44 @@ public class MainActivity extends Activity {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
+        card.setBackgroundDrawable(DreamUi.raised(this, 26, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(14), dp(10), dp(8), dp(4));
-        TextView title = new TextView(this);
-        title.setText("日志记录");
-        title.setTextSize(15);
-        title.setTextColor(0xFFFFFFFF);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView copyAll = new TextView(this);
-        copyAll.setText("复制全部");
-        copyAll.setTextSize(12.5f);
-        copyAll.setTextColor(0xFF7B92FF);
-        copyAll.setPadding(dp(8), dp(6), dp(8), dp(6));
-        head.addView(copyAll, new LinearLayout.LayoutParams(-2, -2));
-
-        TextView clrAll = new TextView(this);
-        clrAll.setText("清空");
-        clrAll.setTextSize(12.5f);
-        clrAll.setTextColor(0xFFFF8A8A);
-        clrAll.setPadding(dp(10), dp(6), dp(4), dp(6));
-        head.addView(clrAll, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "TRACE  /  LOG BOOK", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView title = UiKit.text(this, "运行日志", 23f, UiTheme.pack().text);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        title.setPadding(0, dp(2), 0, 0);
+        titles.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(DreamUi.close(this, new Runnable() { public void run() { dlg.dismiss(); } }),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        final EditText filter = new EditText(this);
-        filter.setHint("筛选：关键字 / 网址 / 时间");
-        filter.setSingleLine(true);
-        filter.setTextSize(12);
-        filter.setTextColor(UiTheme.pack().text);
-        filter.setHintTextColor(UiTheme.pack().textFaint);
-        filter.setBackgroundDrawable(UiKit.input(this));
-        filter.setPadding(dp(12), dp(6), dp(12), dp(6));
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
-        flp.setMargins(dp(14), dp(2), dp(14), dp(6));
-        card.addView(filter, flp);
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.setPadding(dp(2), dp(4), dp(2), dp(6));
+        String[] labs = {"总行数", "错误", "匹配"};
+        String[] tags = {"log_total_val", "log_err_val", "log_hit_val"};
+        int[] colors = {UiTheme.pack().accent, UiTheme.pack().danger, UiTheme.pack().success};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout tile = DreamUi.stat(this, labs[i], "0", colors[i]);
+            ((TextView) tile.getChildAt(0)).setTag(tags[i]);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = dp(8);
+            stats.addView(tile, lp);
+        }
+        card.addView(stats, new LinearLayout.LayoutParams(-1, -2));
+
+        final EditText filter = darkInput("筛选", "关键字 / 网址 / 时间", "");
+        card.addView(filter, new LinearLayout.LayoutParams(-1, dp(50)));
 
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -13114,21 +13076,24 @@ public class MainActivity extends Activity {
         sv.setFadingEdgeLength(0);
         sv.setVerticalScrollBarEnabled(false);
         sv.addView(box, new LinearLayout.LayoutParams(-1, -2));
-        card.addView(sv, new LinearLayout.LayoutParams(-1, dp(400)));
+        card.addView(sv, new LinearLayout.LayoutParams(-1, dp(380)));
 
-        View div = new View(this);
-        div.setBackgroundColor(0xFF3A4048);
-        card.addView(div, new LinearLayout.LayoutParams(-1, 1));
-
-        TextView close = new TextView(this);
-        close.setText("关闭");
-        close.setTextSize(14);
-        close.setTextColor(0xFFEDEDED);
-        close.setGravity(Gravity.CENTER);
-        close.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { dlg.dismiss(); }
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setPadding(0, dp(8), 0, 0);
+        TextView copyAll = DreamUi.button(this, "复制全部", 1, null);
+        TextView clrAll = DreamUi.button(this, "清空", 3, null);
+        TextView close = DreamUi.button(this, "关闭", 2, new Runnable() {
+            public void run() { dlg.dismiss(); }
         });
-        card.addView(close, new LinearLayout.LayoutParams(-1, dp(44)));
+        footer.addView(copyAll, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lp2.leftMargin = dp(8);
+        footer.addView(clrAll, lp2);
+        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        lp3.leftMargin = dp(8);
+        footer.addView(close, lp3);
+        card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         final Runnable[] ref = new Runnable[1];
         logBookRefresh = new Runnable() { public void run() { if (ref[0] != null) ref[0].run(); } };
@@ -13144,7 +13109,6 @@ public class MainActivity extends Activity {
             public void onTextChanged(CharSequence s, int a, int b, int c) { if (ref[0] != null) ref[0].run(); }
             public void afterTextChanged(android.text.Editable s) { }
         });
-
         copyAll.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { copyToClip(logBuf.toString()); }
         });
@@ -13157,10 +13121,16 @@ public class MainActivity extends Activity {
             }
         });
 
+        int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
+        dlg.setContentView(card, new LinearLayout.LayoutParams(w, -2));
         ref[0].run();
-        dlg.setContentView(card, new LinearLayout.LayoutParams(dp(320), -2));
         dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         dlg.show();
+        Window dw = dlg.getWindow();
+        if (dw != null) {
+            dw.setBackgroundDrawable(new ColorDrawable(0));
+            dw.setLayout(w, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
         filter.clearFocus();
     }
 
@@ -13315,47 +13285,45 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(UiKit.glass(this, 20, true));
-        card.setElevation(dp(12));
+        card.setBackgroundDrawable(DreamUi.raised(this, 24, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
 
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(16f);
-        t.setTextColor(UiTheme.pack().text);
-        try { t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(16), dp(12), dp(16), dp(10));
-        card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(4), dp(2), dp(2), dp(4));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "DREAM UI  ·  PANEL", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView t = UiKit.text(this, title, 20f, UiTheme.pack().text);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(2), 0, 0);
+        titles.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(DreamUi.close(this, new Runnable() { public void run() { d.dismiss(); } }),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        View dv = UiKit.divider(this);
-        card.addView(dv, new LinearLayout.LayoutParams(-1, 1));
-
-        card.addView(content, new LinearLayout.LayoutParams(-1, -2));
-
-        View dv2 = UiKit.divider(this);
-        card.addView(dv2, new LinearLayout.LayoutParams(-1, 1));
+        LinearLayout contentBox = new LinearLayout(this);
+        contentBox.setOrientation(LinearLayout.VERTICAL);
+        contentBox.setPadding(dp(4), dp(6), dp(4), dp(6));
+        contentBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(contentBox, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        footer.setPadding(dp(6), dp(4), dp(6), dp(4));
+        footer.setPadding(0, dp(8), 0, 0);
         for (int i = 0; i < btns.length; i++) {
-            if (i > 0) {
-                View vd = new View(this);
-                vd.setBackgroundColor(UiTheme.pack().strokeSoft);
-                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(1, dp(22));
-                vlp.gravity = Gravity.CENTER_VERTICAL;
-                footer.addView(vd, vlp);
-            }
             final int idx = i;
-            TextView b = new TextView(this);
-            b.setText(btns[i]);
-            b.setTextSize(13f);
-            b.setTextColor(i == btns.length - 1 ? UiTheme.pack().accent : UiTheme.pack().textDim);
-            b.setGravity(Gravity.CENTER);
-            b.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { d.dismiss(); if (acts != null && idx < acts.length && acts[idx] != null) acts[idx].run(); }
+            TextView b = DreamUi.button(this, btns[i], i == btns.length - 1 ? 0 : 2, new Runnable() {
+                public void run() { d.dismiss(); if (acts != null && idx < acts.length && acts[idx] != null) acts[idx].run(); }
             });
-            footer.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            if (i > 0) lp.leftMargin = dp(8);
+            footer.addView(b, lp);
         }
         card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
@@ -16377,32 +16345,35 @@ public class MainActivity extends Activity {
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         paintAppBg(root);
-        root.setPadding(dp(14), dp(12), dp(14), dp(12));
-        /* 头部压成一行：标题 + 开关 + 载入列表 + 关闭，不再浪费一整块 */
+        root.setPadding(dp(12), dp(10), dp(12), dp(10));
+
         final TextView stat = new TextView(this);
         stat.setTag("proxy_stat");
         proxyStatRef = new java.lang.ref.WeakReference<TextView>(stat);
 
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText("代理");
-        title.setTextSize(16.5f);
-        title.setTextColor(0xFFE9EEF5);
-        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        final TextView closeX = DreamUi.close(this, new Runnable() { public void run() { d.dismiss(); } });
+        LinearLayout head = DreamUi.header(this, "NETWORK  /  PROXY MESH", "代理节点",
+                "全局 HTTP / SOCKS5 节点池 · 可一键测速、识别地区、自动切换；窗口也可单独绑代理。", closeX);
+        root.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        topRow.setPadding(dp(4), dp(2), dp(4), dp(6));
 
         final TextView sw = new TextView(this);
         sw.setTag("proxy_switch");
-        sw.setTextSize(11.5f);
+        sw.setTextSize(12f);
         sw.setGravity(Gravity.CENTER);
-        sw.setPadding(dp(10), dp(6), dp(10), dp(6));
-        sw.setTextColor(0xFFFFFFFF);
+        sw.setSingleLine(true);
+        sw.setPadding(dp(14), 0, dp(14), 0);
+        sw.setMinHeight(dp(42));
         final Runnable paint = new Runnable() {
             public void run() {
                 boolean on = sp.getBoolean("on", false);
-                sw.setText(on ? "● 已开启" : "○ 已关闭");
-                sw.setBackgroundDrawable(roundBox(on ? 0xFF3E7D52 : 0xFF2A323C, 0, 12));
+                sw.setText(on ? "◉  代理已开启" : "○  代理已关闭");
+                sw.setTextColor(on ? UiTheme.pack().onAccent : UiTheme.pack().text);
+                sw.setBackgroundDrawable(on ? UiKit.primary(MainActivity.this) : UiKit.secondary(MainActivity.this));
             }
         };
         paint.run();
@@ -16414,44 +16385,62 @@ public class MainActivity extends Activity {
                 Toast.makeText(MainActivity.this, sp.getBoolean("on", false) ? "已开启，刷新网页后走代理" : "已关闭", Toast.LENGTH_SHORT).show();
             }
         });
-        head.addView(sw, new LinearLayout.LayoutParams(-2, -2));
-        TextView loadBtn = pill("载入列表", new Runnable() {
+        topRow.addView(sw, new LinearLayout.LayoutParams(0, dp(42), 1f));
+
+        TextView loadBtn = DreamUi.button(this, "载入列表", 1, new Runnable() {
             public void run() {
                 refreshProxyStat(stat);
                 fillProxyGood(root, sp, stat);
                 Toast.makeText(MainActivity.this, "已载入 " + ProxyPool.count(MainActivity.this) + " 条", Toast.LENGTH_SHORT).show();
             }
         });
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-2, -2);
-        llp.leftMargin = dp(6);
-        head.addView(loadBtn, llp);
-        TextView closeX = new TextView(this);
-        closeX.setText("✕");
-        closeX.setTextSize(16f);
-        closeX.setTextColor(0xFF9AA6B4);
-        closeX.setPadding(dp(10), 0, dp(2), 0);
-        closeX.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { d.dismiss(); } });
-        head.addView(closeX, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(head);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        llp.leftMargin = dp(8);
+        topRow.addView(loadBtn, llp);
+        root.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
 
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.setPadding(dp(2), dp(2), dp(2), dp(6));
+        TextView poolVal = null, goodVal = null, srcVal = null;
+        int[] colors = {UiTheme.pack().accent, UiTheme.pack().success, UiTheme.pack().warn};
+        String[] labs = {"池内节点", "已测可用", "候选源"};
+        String[] tags = {"proxy_pool_val", "proxy_good_val", "proxy_src_val"};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout tile = DreamUi.stat(this, labs[i], "0", colors[i]);
+            TextView val = (TextView) tile.getChildAt(0);
+            val.setTag(tags[i]);
+            if (i == 0) poolVal = val; else if (i == 1) goodVal = val; else srcVal = val;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) lp.leftMargin = dp(8);
+            stats.addView(tile, lp);
+        }
+        root.addView(stats, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout statusPanel = DreamUi.panel(this, true);
+        statusPanel.setPadding(dp(13), dp(10), dp(13), dp(8));
         stat.setTextSize(11.5f);
-        stat.setTextColor(0xFFD6DEE8);
+        stat.setTextColor(UiTheme.pack().textDim);
         stat.setTextIsSelectable(true);
-        stat.setPadding(0, dp(6), 0, dp(4));
-        root.addView(stat);
+        statusPanel.addView(stat, new LinearLayout.LayoutParams(-1, -2));
 
-        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         bar.setIndeterminate(true);
         bar.setVisibility(View.GONE);
-        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(4)));
+        try {
+            bar.getIndeterminateDrawable().setColorFilter(UiTheme.pack().accent,
+                    android.graphics.PorterDuff.Mode.SRC_IN);
+        } catch (Throwable ignored) { }
+        statusPanel.addView(bar, new LinearLayout.LayoutParams(-1, dp(4)));
 
         final TextView out = new TextView(this);
         out.setTextSize(11.5f);
-        out.setTextColor(0xFF9FD8A4);
+        out.setTextColor(UiTheme.pack().success);
         out.setTextIsSelectable(true);
-        out.setPadding(0, dp(6), 0, dp(4));
-        root.addView(out);
+        out.setPadding(0, dp(6), 0, 0);
+        statusPanel.addView(out, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(statusPanel, new LinearLayout.LayoutParams(-1, -2));
 
         final ProxyPool.Cb cb = new ProxyPool.Cb() {
             public void progress(final String text) {
@@ -16474,11 +16463,14 @@ public class MainActivity extends Activity {
             }
         };
 
+        root.addView(DreamUi.group(this, "一键操作"), new LinearLayout.LayoutParams(-1, -2));
         LinearLayout ops1 = new LinearLayout(this);
         ops1.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView ops1Scroll = new android.widget.HorizontalScrollView(this);
         ops1Scroll.setHorizontalScrollBarEnabled(false);
-        ops1.addView(pill("一键拉节点（存本地）", new Runnable() {
+        ops1Scroll.addView(ops1);
+        int opGap = dp(8);
+        ops1.addView(DreamUi.button(this, "拉节点", 0, new Runnable() {
             public void run() {
                 final String[] opts = { "一万条", "十万条", "一百万条", "一亿条（源有限，给多少存多少）" };
                 final int[] vals = { 10000, 100000, 1000000, 100000000 };
@@ -16490,8 +16482,8 @@ public class MainActivity extends Activity {
                             }
                         }).show();
             }
-        }));
-        ops1.addView(pill("一键检测可用", new Runnable() {
+        }), opLp(opGap));
+        ops1.addView(DreamUi.button(this, "检测可用", 1, new Runnable() {
             public void run() {
                 final String[] regions = { "全球全部", "中国 CN", "美国 US", "日本 JP", "新加坡 SG", "韩国 KR", "港台 HK/TW", "欧洲 EU", "其他地区", "仅未识别" };
                 final String[] rcodes = { "ALL", "CN", "US", "JP", "SG", "KR", "HK", "EU", "OTHER", "??" };
@@ -16499,7 +16491,7 @@ public class MainActivity extends Activity {
                         .setTitle("检测哪个地区的节点？")
                         .setItems(regions, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, final int ri) {
-                                final String region = "HK".equals(rcodes[ri]) ? "HK" : rcodes[ri];
+                                final String region = rcodes[ri];
                                 final String[] opts = { "先测前 1000 条（快）", "测前一万条", "全部检测（耗时长）" };
                                 final int[] vals = { 1000, 10000, 0 };
                                 new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
@@ -16512,8 +16504,8 @@ public class MainActivity extends Activity {
                             }
                         }).show();
             }
-        }));
-        ops1.addView(pill("一键最优", new Runnable() {
+        }), opLp(opGap));
+        ops1.addView(DreamUi.button(this, "一键最优", 1, new Runnable() {
             public void run() {
                 out.setText("正在测前 300 条，挑最快节点…");
                 ProxyPool.autoBest(MainActivity.this, 300, new ProxyPool.Cb() {
@@ -16532,29 +16524,27 @@ public class MainActivity extends Activity {
                     }
                 });
             }
-        }));
-        ops1.addView(pill("停止", new Runnable() {
+        }), opLp(opGap));
+        ops1.addView(DreamUi.button(this, "停止", 2, new Runnable() {
             public void run() { ProxyPool.cancel(); bar.setVisibility(View.GONE); out.setText("已发送停止指令"); }
-        }));
-        ops1.addView(pill("识别地区", new Runnable() {
-            public void run() {
-                ProxyPool.geoLookup(MainActivity.this, 2000, cb);
-            }
-        }));
-        ops1.addView(pill("源诊断", new Runnable() {
+        }), opLp(opGap));
+        ops1.addView(DreamUi.button(this, "识别地区", 1, new Runnable() {
+            public void run() { ProxyPool.geoLookup(MainActivity.this, 2000, cb); }
+        }), opLp(opGap));
+        ops1.addView(DreamUi.button(this, "源诊断", 2, new Runnable() {
             public void run() {
                 final java.util.ArrayList<String> rows = ProxyPool.srcLogTop(MainActivity.this, 3000);
                 final int[] sourceStats = ProxyPool.srcStats(MainActivity.this);
                 LinearLayout box = new LinearLayout(MainActivity.this);
                 box.setOrientation(LinearLayout.VERTICAL);
-                box.setPadding(dp(14), dp(4), dp(14), dp(4));
                 TextView h = new TextView(MainActivity.this);
-                h.setText("候选源 " + ProxyPool.sourceCount(MainActivity.this) + " 个｜已完成 " + sourceStats[0]
-                        + " 个｜有数据 " + sourceStats[1] + " 个｜提取 " + sourceStats[2]
-                        + " 条\n长按任意源：查看详情 / 编辑地址（改完置顶优先扫）/ 删除自定义源；有效源置顶。");
+                h.setText("候选源 " + ProxyPool.sourceCount(MainActivity.this) + " 个　｜　已完成 " + sourceStats[0]
+                        + " 个　｜　有数据 " + sourceStats[1] + " 个　｜　提取 " + sourceStats[2]
+                        + " 条\n长按任意源：查看详情 / 编辑地址 / 删除自定义源；有效源自动置顶。");
                 h.setTextSize(11.5f);
-                h.setTextColor(0xFF93A0AF);
-                box.addView(h);
+                h.setTextColor(UiTheme.pack().textDim);
+                h.setLineSpacing(dp(2), 1f);
+                box.addView(h, new LinearLayout.LayoutParams(-1, -2));
 
                 final java.util.ArrayList<String[]> items = new java.util.ArrayList<String[]>();
                 final java.util.HashSet<String> inLog = new java.util.HashSet<String>();
@@ -16566,7 +16556,7 @@ public class MainActivity extends Activity {
                     if (inLog.add(pr[1])) items.add(pr);
                     else for (int k = 0; k < items.size(); k++) if (items.get(k)[1].equals(pr[1])) items.set(k, pr);
                 }
-                if (items.size() == 0) items.add(new String[]{ "0", "还没有更新记录，先点「一键拉节点」跑一轮" });
+                if (items.size() == 0) items.add(new String[]{ "0", "还没有更新记录，先点「拉节点」跑一轮" });
 
                 final java.util.ArrayList<String> show = new java.util.ArrayList<String>();
                 for (String[] it : items) {
@@ -16575,7 +16565,7 @@ public class MainActivity extends Activity {
                     show.add((mine ? "★ 自定义源" : "候选源") + "\n" + cnt + " 条 · " + cut(it[1], 80));
                 }
                 ListView lv = new ListView(MainActivity.this);
-        styleCardList(lv);
+                styleCardList(lv);
                 final CardAdapter srcAdapter = new CardAdapter(show);
                 lv.setAdapter(srcAdapter);
                 box.addView(lv, new LinearLayout.LayoutParams(-1, dp(400)));
@@ -16592,10 +16582,9 @@ public class MainActivity extends Activity {
                         return true;
                     }
                 });
-                showDark("源诊断｜全部已完成源（点击/长按看详情）", box, "关闭", new Runnable() { public void run() { } });
+                showDark("源诊断｜全部已完成源（点击 / 长按看详情）", box, "关闭", new Runnable() { public void run() { } });
             }
-        }));
-        ops1Scroll.addView(ops1);
+        }), opLp(opGap));
         root.addView(ops1Scroll, new LinearLayout.LayoutParams(-1, -2));
 
         final LinearLayout goodBox = new LinearLayout(this);
@@ -16603,7 +16592,6 @@ public class MainActivity extends Activity {
         goodBox.setTag("good");
         root.addView(goodBox, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        /* 手动区：默认收起，避免一大片白框挡着列表 */
         final LinearLayout adv = new LinearLayout(this);
         adv.setOrientation(LinearLayout.VERTICAL);
         adv.setVisibility(View.GONE);
@@ -16616,15 +16604,15 @@ public class MainActivity extends Activity {
         final EditText pass = darkInput("密码（可空）", "没有就留空", sp.getString("pass", ""));
         LinearLayout manual = new LinearLayout(this);
         manual.setOrientation(LinearLayout.VERTICAL);
-        manual.addView(host);
-        manual.addView(port);
-        manual.addView(user);
-        manual.addView(pass);
+        manual.addView(host, fieldLp());
+        manual.addView(port, fieldLp());
+        manual.addView(user, fieldLp());
+        manual.addView(pass, fieldLp());
         adv.addView(manual);
 
         LinearLayout ops2 = new LinearLayout(this);
         ops2.setOrientation(LinearLayout.HORIZONTAL);
-        ops2.addView(pill("保存并生效", new Runnable() {
+        ops2.addView(DreamUi.button(this, "保存并生效", 0, new Runnable() {
             public void run() {
                 int pt;
                 try { pt = Integer.parseInt(port.getText().toString().trim()); }
@@ -16636,8 +16624,8 @@ public class MainActivity extends Activity {
                 refreshProxyStat(stat);
                 Toast.makeText(MainActivity.this, "已保存，刷新网页生效", Toast.LENGTH_SHORT).show();
             }
-        }));
-        ops2.addView(pill("测试当前节点", new Runnable() {
+        }), opLp(opGap));
+        ops2.addView(DreamUi.button(this, "测试当前", 1, new Runnable() {
             public void run() {
                 out.setText("正在通过代理访问测试页…");
                 new Thread(new Runnable() {
@@ -16649,11 +16637,8 @@ public class MainActivity extends Activity {
                                 long cost = Socks5.probe(proxyHost(), proxyPort(), proxyUser(), proxyPass(),
                                         new String[]{"http://www.baidu.com/robots.txt",
                                                 "http://www.gstatic.com/generate_204"}, 8000);
-                                if (cost > 0) {
-                                    r = "测试成功：SOCKS5 隧道已建立，耗时 " + cost + " 毫秒";
-                                } else {
-                                    r = "测试失败：节点握手没通过（SOCKS5），换个节点再试";
-                                }
+                                if (cost > 0) r = "测试成功：SOCKS5 隧道已建立，耗时 " + cost + " 毫秒";
+                                else r = "测试失败：节点握手没通过（SOCKS5），换个节点再试";
                                 final String fr0 = r;
                                 ui.post(new Runnable() { public void run() { out.setText(fr0); } });
                                 return;
@@ -16675,16 +16660,15 @@ public class MainActivity extends Activity {
                     }
                 }).start();
             }
-        }));
-        ops2.addView(pill("导入节点", new Runnable() {
+        }), opLp(opGap));
+        ops2.addView(DreamUi.button(this, "导入节点", 2, new Runnable() {
             public void run() {
                 final EditText box = darkInput("粘贴节点", "每行一个，如 1.2.3.4:8080，可整段粘贴", "");
                 box.setSingleLine(false);
                 box.setMinLines(6);
                 LinearLayout wrap = new LinearLayout(MainActivity.this);
                 wrap.setOrientation(LinearLayout.VERTICAL);
-                wrap.setPadding(dp(12), dp(4), dp(12), dp(4));
-                wrap.addView(box, new LinearLayout.LayoutParams(-1, dp(170)));
+                wrap.addView(box, new LinearLayout.LayoutParams(-1, dp(180)));
                 new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("导入自己的节点")
                         .setView(wrap)
@@ -16700,8 +16684,8 @@ public class MainActivity extends Activity {
                         .setNegativeButton("取消", null)
                         .show();
             }
-        }));
-        ops2.addView(pill("清空池", new Runnable() {
+        }), opLp(opGap));
+        ops2.addView(DreamUi.button(this, "清空池", 3, new Runnable() {
             public void run() {
                 showConfirm("清空代理池与测速结果？", new Runnable() {
                     public void run() {
@@ -16712,14 +16696,11 @@ public class MainActivity extends Activity {
                     }
                 });
             }
-        }));
-        adv.addView(ops2);
+        }), opLp(opGap));
+        adv.addView(ops2, new LinearLayout.LayoutParams(-1, -2));
 
-        TextView advToggle = new TextView(this);
-        advToggle.setText("⚙ 手动节点 / 导入 / 清空（默认收起）");
-        advToggle.setTextSize(11f);
-        advToggle.setTextColor(0xFF8E9AA8);
-        advToggle.setPadding(dp(4), dp(8), dp(4), dp(2));
+        TextView advToggle = UiKit.text(this, "⌄  手动节点 / 导入 / 清空", 11f, UiTheme.pack().textDim);
+        advToggle.setPadding(dp(6), dp(12), dp(6), dp(4));
         advToggle.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 adv.setVisibility(adv.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
@@ -16728,11 +16709,9 @@ public class MainActivity extends Activity {
         root.addView(advToggle);
         root.addView(adv);
 
-        TextView tip = new TextView(this);
-        tip.setText("节点存应用私有文件，不占设置存储；公开源给多少存多少；检测可随时停。");
-        tip.setTextSize(10f);
-        tip.setTextColor(0xFF6F7B8A);
-        tip.setPadding(0, dp(2), 0, 0);
+        TextView tip = UiKit.text(this, "节点存应用私有文件，不占设置存储 · 公开源给多少存多少 · 检测可随时停",
+                10f, UiTheme.pack().textFaint);
+        tip.setPadding(dp(6), dp(4), dp(6), dp(2));
         root.addView(tip);
 
         d.setContentView(root);
@@ -16747,17 +16726,35 @@ public class MainActivity extends Activity {
         fillProxyGood(root, sp, stat);
     }
 
+    private LinearLayout.LayoutParams opLp(int gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(42));
+        lp.leftMargin = gap;
+        return lp;
+    }
 
+    private LinearLayout.LayoutParams fieldLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
+        lp.topMargin = dp(8);
+        return lp;
+    }
 
     private void refreshProxyStat(TextView stat) {
         try {
             android.content.SharedPreferences sp = getSharedPreferences("ab_proxy", 0);
             String h = sp.getString("host", "（未填）");
+            int pool = ProxyPool.count(this), good = ProxyPool.goodCount(this), src = ProxyPool.sourceCount(this);
+            String proto = "socks5".equals(sp.getString("scheme", "http")) ? "SOCKS5" : "HTTP";
             stat.setText((sp.getBoolean("on", false) ? "● 已开启　" : "○ 未开启　")
                     + "当前节点：" + h + (h.length() > 0 && h.indexOf(':') > 0 ? "" : ":" + sp.getInt("port", 8080))
-                    + "　（" + ("socks5".equals(sp.getString("scheme", "http")) ? "SOCKS5" : "HTTP") + " 代理）"
-                    + "\n池内 " + ProxyPool.count(this) + " 条　·　已测可用 " + ProxyPool.goodCount(this)
-                    + " 条　·　候选源 " + ProxyPool.sourceCount(this) + " 个");
+                    + "　·　" + proto + "\n检测、测速与地区识别都在本机完成；结果实时写回节点池。");
+            if (stat.getRootView() != null) {
+                TextView pv = (TextView) stat.getRootView().findViewWithTag("proxy_pool_val");
+                TextView gv = (TextView) stat.getRootView().findViewWithTag("proxy_good_val");
+                TextView sv = (TextView) stat.getRootView().findViewWithTag("proxy_src_val");
+                if (pv != null) pv.setText(String.valueOf(pool));
+                if (gv != null) gv.setText(String.valueOf(good));
+                if (sv != null) sv.setText(String.valueOf(src));
+            }
         } catch (Throwable ignored) { }
     }
 
@@ -16895,23 +16892,34 @@ public class MainActivity extends Activity {
             }
             sortByCost(entries, ccs);
 
-            TextView h = new TextView(this);
-            h.setText("显示 " + entries.size() + " 条 · 池内 " + ProxyPool.count(this) + " 条　点=测速启用，长按更多");
-            h.setTextSize(10.5f);
-            h.setTextColor(0xFF93A0AF);
-            h.setPadding(dp(4), dp(4), dp(4), dp(2));
-            goodBox.addView(h);
+            LinearLayout panel = DreamUi.panel(this, true);
+            panel.setPadding(dp(12), dp(10), dp(12), dp(8));
+            LinearLayout heading = new LinearLayout(this);
+            heading.setOrientation(LinearLayout.HORIZONTAL);
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            TextView h = UiKit.text(this, "可用节点", 17f, UiTheme.pack().text);
+            h.setTypeface(h.getTypeface(), android.graphics.Typeface.BOLD);
+            heading.addView(h, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView countTag = UiKit.text(this, entries.size() + " 条", 10.5f, UiTheme.pack().accent);
+            countTag.setBackgroundDrawable(UiKit.chip(this, true));
+            countTag.setPadding(dp(8), dp(2), dp(8), dp(2));
+            heading.addView(countTag, new LinearLayout.LayoutParams(-2, -2));
+            panel.addView(heading, new LinearLayout.LayoutParams(-1, -2));
 
-            final TextView checkAllBtn = pill("一键检测＋识别国家（不可用当场移出）", null);
-            goodBox.addView(checkAllBtn, new LinearLayout.LayoutParams(-1, dp(32)));
+            TextView sub = UiKit.text(this, "点一行测速并启用 · 长按可编辑 / 删除 / 复制；不可用节点会被自动移出。",
+                    10.5f, UiTheme.pack().textDim);
+            sub.setPadding(0, dp(4), 0, dp(8));
+            panel.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+
+            final TextView checkAllBtn = DreamUi.button(this, "一键检测 + 识别国家", 0, null);
+            panel.addView(checkAllBtn, new LinearLayout.LayoutParams(-1, dp(44)));
 
             if (entries.size() == 0) {
-                TextView empty = new TextView(this);
-                empty.setText("本地还没有节点：点上方「一键拉节点」拉取并存到本地，再点「载入列表」");
-                empty.setTextColor(0xFF93A0AF);
+                TextView empty = UiKit.text(this, "本地还没有节点：先点「拉节点」拉取并保存，再回来检测。", 12f, UiTheme.pack().textDim);
                 empty.setGravity(Gravity.CENTER);
-                empty.setPadding(0, dp(18), 0, dp(8));
-                goodBox.addView(empty);
+                empty.setPadding(dp(12), dp(28), dp(12), dp(28));
+                panel.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+                goodBox.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1f));
                 return;
             }
 
@@ -16921,13 +16929,14 @@ public class MainActivity extends Activity {
             final ListView lv = new ListView(this);
             styleCardList(lv);
             lv.setAdapter(nodeAdapter);
-            goodBox.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            panel.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
+            goodBox.addView(panel, new LinearLayout.LayoutParams(-1, 0, 1f));
 
             checkAllBtn.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     checkAllBtn.setEnabled(false);
-                    checkAllBtn.setText("检测中…（可实时看结果，不可用会自动移出）");
-                    stat.setText("正在检测 " + entries.size() + " 条，32 线程并行，结果实时刷新…");
+                    checkAllBtn.setText("检测中…（结果实时刷新）");
+                    stat.setText("正在检测 " + entries.size() + " 条，32 线程并行，不可用节点会自动移出…");
                     final java.util.HashSet<String> dead = new java.util.HashSet<String>();
                     final boolean[] queued = { false };
                     final Runnable flush = new Runnable() {
@@ -16943,13 +16952,14 @@ public class MainActivity extends Activity {
                             rows.clear();
                             for (int i = 0; i < entries.size(); i++) rows.add(nodeRowText(entries.get(i), ccs.get(i)));
                             nodeAdapter.notifyDataSetChanged();
+                            countTag.setText(entries.size() + " 条");
                         }
                     };
                     final Runnable kick = new Runnable() {
                         public void run() {
                             if (queued[0]) return;
                             queued[0] = true;
-                            ui.postDelayed(flush, 150);
+                            ui.postDelayed(flush, 120);
                         }
                     };
                     ProxyPool.testList(MainActivity.this, new java.util.ArrayList<String>(entries), 256, new ProxyPool.ListTestCb() {
@@ -16979,10 +16989,10 @@ public class MainActivity extends Activity {
                                         public void run() {
                                             flush.run();
                                             checkAllBtn.setEnabled(true);
-                                            checkAllBtn.setText("一键检测＋识别国家（不可用当场移出）");
+                                            checkAllBtn.setText("一键检测 + 识别国家");
                                             refreshProxyStat(stat);
                                             Toast.makeText(MainActivity.this,
-                                                    "检测完成，国家已中文显示；列表剩 " + entries.size() + " 条可用/未测节点",
+                                                    "检测完成，国家已中文显示；列表剩 " + entries.size() + " 条",
                                                     Toast.LENGTH_LONG).show();
                                         }
                                     });
@@ -19127,11 +19137,39 @@ public class MainActivity extends Activity {
 
     /** 全屏页面统一用主界面的深蓝紫渐变底，避免设置/书签/代理/下载各是一块纯黑 */
     private void paintAppBg(View v) {
-        try { v.setBackgroundDrawable(UiKit.background(this)); } catch (Throwable ignored) { }
+        try { v.setBackgroundDrawable(UiKit.dreamBackground(this)); } catch (Throwable ignored) { }
     }
 
     private GradientDrawable roundBox(int fill, int stroke, float radius) {
-        return UiKit.round(this, UiTheme.map(fill), UiTheme.mapStroke(stroke), radius);
+        ThemePack p = UiTheme.pack();
+        int a = android.graphics.Color.alpha(fill);
+        if (a < 0x30) {
+            GradientDrawable clear = new GradientDrawable();
+            clear.setColor(0x00000000);
+            return clear;
+        }
+        int r = android.graphics.Color.red(fill);
+        int g = android.graphics.Color.green(fill);
+        int b = android.graphics.Color.blue(fill);
+        int hi = Math.max(r, Math.max(g, b));
+        int lo = Math.min(r, Math.min(g, b));
+        boolean state = hi - lo > 0x46 || (r > 0xB0 && g < 0x80) || (g > 0xA0 && r < 0x90);
+        int radiusDp = (int) Math.max(12f, radius);
+        if (state) {
+            GradientDrawable sg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{UiTheme.blend(fill, 0xFFFFFFFF, 0.18f), fill,
+                            UiTheme.darken(fill, 0.18f)});
+            sg.setCornerRadius(dp(radiusDp));
+            sg.setStroke(dp(1), UiTheme.blend(stroke == 0 ? fill : stroke, 0xFFFFFFFF, 0.24f));
+            return sg;
+        }
+        int top = UiTheme.blend(p.card, 0xFFFFFFFF, 0.10f);
+        int bottom = UiTheme.darken(p.card, 0.20f);
+        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{top, p.card, bottom});
+        glass.setCornerRadius(dp(radiusDp));
+        glass.setStroke(dp(1), stroke == 0 ? p.stroke : UiTheme.alpha(p.accent, 0x66));
+        return glass;
     }
 
     private EditText darkInput(String title, String hint, String def) {
@@ -19139,11 +19177,12 @@ public class MainActivity extends Activity {
         et.setTextSize(14);
         et.setTextColor(UiTheme.pack().text);
         et.setHintTextColor(UiTheme.pack().textFaint);
-        et.setBackgroundDrawable(UiKit.input(this));
-        et.setPadding(dp(12), dp(6), dp(12), dp(6));
-        et.setHint(hint);
+        et.setBackgroundDrawable(DreamUi.raised(this, 15, false));
+        et.setPadding(dp(14), dp(11), dp(14), dp(11));
+        et.setHint(title == null || title.length() == 0 ? hint : title + " · " + hint);
         et.setText(def);
         et.setSingleLine(true);
+        et.setSelectAllOnFocus(false);
         return et;
     }
 
@@ -19151,7 +19190,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(16), dp(8), dp(16), dp(4));
-        l.addView(v, new LinearLayout.LayoutParams(-1, dp(40)));
+        l.addView(v, new LinearLayout.LayoutParams(-1, dp(50)));
         return l;
     }
 
@@ -19160,65 +19199,62 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(UiKit.glass(this, 20, true));
+        card.setBackgroundDrawable(DreamUi.raised(this, 24, true));
+        card.setPadding(dp(12), dp(8), dp(12), dp(12));
 
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(14);
-        t.setTextColor(UiTheme.pack().text);
-        t.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.addView(t);
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(4), dp(2), dp(2), dp(4));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "DREAM UI  ·  SHEET", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView t = UiKit.text(this, title, 20f, UiTheme.pack().text);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(2), 0, 0);
+        titles.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(DreamUi.close(this, new Runnable() { public void run() { d.dismiss(); } }),
+                new LinearLayout.LayoutParams(dp(38), dp(38)));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-        View div = new View(this);
-        div.setBackgroundColor(UiTheme.pack().strokeSoft);
-        card.addView(div, new LinearLayout.LayoutParams(-1, 1));
-
-        card.addView(content, new LinearLayout.LayoutParams(-1, -2));
-
-        View div2 = new View(this);
-        div2.setBackgroundColor(UiTheme.pack().strokeSoft);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, 1);
-        dlp.topMargin = dp(12);
-        card.addView(div2, dlp);
+        LinearLayout contentBox = new LinearLayout(this);
+        contentBox.setOrientation(LinearLayout.VERTICAL);
+        contentBox.setPadding(dp(4), dp(8), dp(4), dp(6));
+        contentBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(contentBox, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
-        TextView cancel = new TextView(this);
-        cancel.setText("取消");
-        cancel.setTextSize(12.5f);
-        cancel.setTextColor(UiTheme.pack().textDim);
-        cancel.setGravity(Gravity.CENTER);
-        footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(38), 1f));
-        View vd = new View(this);
-        vd.setBackgroundColor(UiTheme.pack().strokeSoft);
-        footer.addView(vd, new LinearLayout.LayoutParams(1, -1));
-        TextView ok = new TextView(this);
-        ok.setText(okText);
-        ok.setTextSize(12.5f);
-        ok.setTextColor(UiTheme.pack().accent);
-        ok.setGravity(Gravity.CENTER);
-        footer.addView(ok, new LinearLayout.LayoutParams(0, dp(38), 1f));
-        card.addView(footer);
+        footer.setPadding(0, dp(8), 0, 0);
+        TextView cancel = DreamUi.button(this, "取消", 2, new Runnable() {
+            public void run() { d.dismiss(); }
+        });
+        TextView ok = DreamUi.button(this, okText, 0, new Runnable() {
+            public void run() { d.dismiss(); if (onOk != null) onOk.run(); }
+        });
+        footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(46), 0.7f));
+        LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, dp(46), 1.3f);
+        olp.leftMargin = dp(8);
+        footer.addView(ok, olp);
+        card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
         int swd = getResources().getDisplayMetrics().widthPixels;
-        d.setContentView(card, new LinearLayout.LayoutParams((int) (swd * 0.85f), -2));
+        d.setContentView(card, new LinearLayout.LayoutParams((int) (swd * 0.90f), -2));
         Window w = d.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
             WindowManager.LayoutParams wlp = w.getAttributes();
-            wlp.dimAmount = 0.32f;
+            wlp.dimAmount = 0.48f;
             w.setAttributes(wlp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
-        cancel.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { d.dismiss(); }
-        });
-        ok.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { d.dismiss(); if (onOk != null) onOk.run(); }
-        });
         d.show();
         Window w2 = d.getWindow();
-        if (w2 != null) w2.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.85f), WindowManager.LayoutParams.WRAP_CONTENT);
+        if (w2 != null) w2.setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.90f), WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
     /* ---------------- 小工具 ---------------- */
