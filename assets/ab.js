@@ -6,7 +6,7 @@
    AB.findText(文字, 完全匹配, 第几个, 前置文字, 后置文字)  —— 返回元素或 null
 */
 (function () {
-  if (window.AB && window.AB.__version === '4.20.0') return;
+  if (window.AB && window.AB.__version === '4.20.1') return;
   window.__AB_STOP = false;
   window.__AB_PAUSE = false;
 
@@ -364,7 +364,7 @@
   var genRegex = function (pat) { return genRegexStr(pat); };
 
   window.AB = {
-    __version: '4.20.0',
+    __version: '4.20.1',
     find: q,
     all: function (sel) { try { return Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { return []; } },
     count: function (sel) { return this.all(sel).length; },

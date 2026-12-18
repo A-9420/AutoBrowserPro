@@ -7930,7 +7930,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.20.0 · " + UiTheme.pack().title());
+        top.subtitle("4.20.1 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -16583,6 +16583,10 @@ public class MainActivity extends Activity {
         ProxyPool.migrate(this);
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dlDialog = d;
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface x) { if (dlDialog == d) dlDialog = null; }
+        });
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         paintAppBg(root);
@@ -17891,18 +17895,27 @@ public class MainActivity extends Activity {
         }
         final Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dlDialog = d;
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface x) { if (dlDialog == d) dlDialog = null; }
+        });
         final LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         paintAppBg(root);
-        root.setPadding(dp(14), dp(12), dp(14), dp(12));
+        root.setPadding(dp(14), dp(12), dp(14), dp(10));
+
+        final String[] currentCat = { null };
+        final Runnable[] refreshRef = new Runnable[1];
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(this);
-        title.setText("下载");
-        title.setTextSize(18f);
+        title.setText("下载管理");
+        title.setTextSize(19f);
         title.setTextColor(0xFFE9EEF5);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        title.setPadding(0, dp(2), 0, dp(2));
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView close = new TextView(this);
         close.setText("✕");
@@ -17914,45 +17927,103 @@ public class MainActivity extends Activity {
         root.addView(top);
 
         final TextView path = new TextView(this);
-        path.setTextSize(11.5f);
+        path.setTextSize(11f);
         path.setTextColor(0xFF93A0AF);
-        path.setTextIsSelectable(true);
-        path.setPadding(0, dp(6), 0, dp(6));
+        path.setTextIsSelectable(false);
+        path.setPadding(0, dp(4), 0, dp(2));
         root.addView(path);
 
-        LinearLayout ops = new LinearLayout(this);
-        ops.setOrientation(LinearLayout.HORIZONTAL);
-        ops.addView(pill("改目录名", new Runnable() { public void run() { renameDownloadDir(); } }));
-        ops.addView(pill("复制路径", new Runnable() {
-            public void run() { copyToClip(downloadDirFile().getAbsolutePath()); }
-        }));
-        final org.json.JSONObject failed = lastFailedDownload();
-        if (failed != null) {
-            String fn = failed.optString("fn", "上次的文件");
-            ops.addView(pill("重试 " + (fn.length() > 12 ? fn.substring(0, 12) + "…" : fn), new Runnable() {
-                public void run() {
-                    download(failed.optString("url", ""), failed.optString("ua", ""),
-                            failed.optString("cd", ""), failed.optString("mime", ""));
-                }
-            }));
-        }
-        ops.addView(pill("系统下载页", new Runnable() {
-            public void run() {
-                try {
-                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
-                            .setDataAndType(android.net.Uri.parse("content://downloads/public_downloads"), "*/*"));
-                } catch (Throwable t) {
-                    Toast.makeText(MainActivity.this, "打不开系统下载页，可用「复制路径」", Toast.LENGTH_SHORT).show();
-                }
-            }
-        }));
-        root.addView(ops);
+        TextView hint = new TextView(this);
+        hint.setText("长按标题或路径：改目录名 / 复制路径 / 系统下载页");
+        hint.setTextSize(9.5f);
+        hint.setTextColor(0xFF65788F);
+        hint.setPadding(0, 0, 0, dp(4));
+        root.addView(hint);
 
         final TextView stat = new TextView(this);
-        stat.setTextSize(11.5f);
+        stat.setTextSize(11f);
         stat.setTextColor(0xFF93A0AF);
-        stat.setPadding(0, dp(6), 0, dp(2));
+        stat.setPadding(0, dp(2), 0, dp(4));
         root.addView(stat);
+
+        final FrameLayout content = new FrameLayout(this);
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        final LinearLayout catBox = new LinearLayout(this);
+        catBox.setOrientation(LinearLayout.VERTICAL);
+        catBox.setPadding(0, dp(2), 0, dp(2));
+        content.addView(catBox, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+
+        final String[] catNames = { "应用", "图片", "视频", "私密空间", "文档", "压缩包", "其他", "音乐" };
+        final int[] catColors = { 0xFF3DDC84, 0xFFFFA726, 0xFFFF5252, 0xFF7C6BFF,
+                0xFF42A5F5, 0xFF8E7CFF, 0xFF4CAF50, 0xFFFF4D6D };
+        final String[] catGlyphs = { "APK", "▧", "▶", "⌾", "▤", "ZIP", "◇", "♪" };
+        final java.util.HashMap<String, TextView> countViews = new java.util.HashMap<String, TextView>();
+
+        for (int row = 0; row < 2; row++) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER);
+            for (int col = 0; col < 4; col++) {
+                final int idx = row * 4 + col;
+                final String cat = catNames[idx];
+                final LinearLayout tile = dlCatTile(cat, catGlyphs[idx], catColors[idx], 0);
+                final TextView cnt = (TextView) tile.getTag();
+                countViews.put(cat, cnt);
+                tile.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        currentCat[0] = cat;
+                        if (refreshRef[0] != null) refreshRef[0].run();
+                    }
+                });
+                tile.setOnLongClickListener(new View.OnLongClickListener() {
+                    public boolean onLongClick(View v) {
+                        showDownloadDirMenu(refreshRef[0]);
+                        return true;
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(105), 1f);
+                lp.leftMargin = dp(3);
+                lp.rightMargin = dp(3);
+                lp.topMargin = dp(3);
+                lp.bottomMargin = dp(3);
+                line.addView(tile, lp);
+            }
+            catBox.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        }
+        TextView tipBottom = new TextView(this);
+        tipBottom.setText("点分类查看文件；长按分类可打开目录设置");
+        tipBottom.setTextSize(9.5f);
+        tipBottom.setTextColor(0xFF65788F);
+        tipBottom.setGravity(Gravity.CENTER);
+        tipBottom.setPadding(0, dp(4), 0, 0);
+        catBox.addView(tipBottom, new LinearLayout.LayoutParams(-1, -2));
+
+        final LinearLayout listBox = new LinearLayout(this);
+        listBox.setOrientation(LinearLayout.VERTICAL);
+        listBox.setVisibility(View.GONE);
+        content.addView(listBox, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout listHead = new LinearLayout(this);
+        listHead.setOrientation(LinearLayout.HORIZONTAL);
+        listHead.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = new TextView(this);
+        back.setText("← 全部类别");
+        back.setTextSize(12f);
+        back.setTextColor(0xFF9BC8FF);
+        back.setPadding(dp(2), dp(6), dp(10), dp(6));
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                currentCat[0] = null;
+                if (refreshRef[0] != null) refreshRef[0].run();
+            }
+        });
+        listHead.addView(back, new LinearLayout.LayoutParams(-2, -2));
+        final TextView listTitle = new TextView(this);
+        listTitle.setTextSize(13f);
+        listTitle.setTextColor(0xFFE7F0FF);
+        listTitle.setTypeface(listTitle.getTypeface(), android.graphics.Typeface.BOLD);
+        listHead.addView(listTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        listBox.addView(listHead, new LinearLayout.LayoutParams(-1, -2));
 
         final java.util.ArrayList<java.io.File> files = new java.util.ArrayList<java.io.File>();
         final ListView lv = new ListView(this);
@@ -17965,62 +18036,113 @@ public class MainActivity extends Activity {
             public long getItemId(int i) { return i; }
             public View getView(int i, View cv, ViewGroup p) {
                 java.io.File f = files.get(i);
+                String extra = ".private".equals(f.getParentFile() == null ? "" : f.getParentFile().getName())
+                        ? " · 私密空间" : "";
                 return buildCardRow(i, f.getName() + "\n" + fmtSize(f.length()) + " · "
-                        + fmtTime(f.lastModified()) + " · 长按分享/重命名/删除");
+                        + fmtTime(f.lastModified()) + extra + " · 长按更多");
             }
         };
         lv.setAdapter(ad);
-        root.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        final TextView empty = new TextView(this);
+        empty.setText("这个分类还没有文件");
+        empty.setTextSize(12f);
+        empty.setTextColor(0xFF93A0AF);
+        empty.setGravity(Gravity.CENTER);
+        final FrameLayout listFrame = new FrameLayout(this);
+        listFrame.addView(lv, new FrameLayout.LayoutParams(-1, -1));
+        listFrame.addView(empty, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        lv.setEmptyView(empty);
+        listBox.addView(listFrame, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        final Runnable refresh = new Runnable() {
-            public void run() {
-                java.io.File dir = downloadDirFile();
-                path.setText("保存到：" + dir.getAbsolutePath());
-                files.clear();
-                long total = 0;
-                try {
-                    java.io.File[] fs = dir.listFiles();
-                    if (fs != null) {
-                        java.util.Arrays.sort(fs, new java.util.Comparator<java.io.File>() {
-                            public int compare(java.io.File a, java.io.File b) {
-                                return Long.compare(b.lastModified(), a.lastModified());
-                            }
-                        });
-                        for (java.io.File f : fs) if (f.isFile()) { files.add(f); total += f.length(); }
-                    }
-                } catch (Throwable t) { logMsg("读取下载目录失败: " + t); }
-                stat.setText("共 " + files.size() + " 个文件，合计 " + fmtSize(total) + "（点按打开，长按更多）");
-                ad.notifyDataSetChanged();
-            }
-        };
         lv.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int i, long id) { openDownload(files.get(i)); }
         });
         lv.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
             public boolean onItemLongClick(AdapterView<?> p, View v, int i, long id) {
-                downloadOps(files.get(i), refresh);
+                downloadOps(files.get(i), refreshRef[0]);
                 return true;
             }
         });
 
-        LinearLayout bottom = new LinearLayout(this);
+        final TextView clearBtn = pill("清空全部", null);
+        final LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.RIGHT);
-        bottom.setPadding(0, dp(8), 0, 0);
-        bottom.addView(pill("清空全部", new Runnable() {
-            public void run() {
-                showConfirm("删除下载目录里全部 " + files.size() + " 个文件？不可恢复。", new Runnable() {
+        bottom.setPadding(0, dp(6), 0, 0);
+        bottom.addView(clearBtn);
+        bottom.addView(pill("刷新", new Runnable() { public void run() { if (refreshRef[0] != null) refreshRef[0].run(); } }));
+        root.addView(bottom);
+        clearBtn.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final java.util.ArrayList<java.io.File> targets;
+                if (currentCat[0] == null) {
+                    targets = new java.util.ArrayList<java.io.File>();
+                    collectDlFiles(downloadDirFile(), targets, false);
+                    collectDlFiles(downloadPrivateDir(), targets, false);
+                } else targets = new java.util.ArrayList<java.io.File>(files);
+                String msg = currentCat[0] == null ? "删除下载目录和私密空间里的全部文件？不可恢复。"
+                        : "删除「" + currentCat[0] + "」里的 " + targets.size() + " 个文件？不可恢复。";
+                showConfirm(msg, new Runnable() {
                     public void run() {
                         int n = 0;
-                        for (java.io.File f : files) if (f.delete()) n++;
+                        for (java.io.File f : targets) if (f.delete()) n++;
                         Toast.makeText(MainActivity.this, "已删除 " + n + " 个文件", Toast.LENGTH_SHORT).show();
-                        refresh.run();
+                        if (refreshRef[0] != null) refreshRef[0].run();
                     }
                 });
             }
-        }));
-        bottom.addView(pill("刷新", new Runnable() { public void run() { refresh.run(); } }));
-        root.addView(bottom);
+        });
+
+        final Runnable refresh = new Runnable() {
+            public void run() {
+                java.io.File dir = downloadDirFile();
+                path.setText("保存到：" + dir.getAbsolutePath());
+                java.util.HashMap<String, Integer> counts = new java.util.HashMap<String, Integer>();
+                for (String c : catNames) counts.put(c, 0);
+                java.util.ArrayList<java.io.File> all = new java.util.ArrayList<java.io.File>();
+                collectDlFiles(dir, all, false);
+                java.util.ArrayList<java.io.File> priv = new java.util.ArrayList<java.io.File>();
+                collectDlFiles(downloadPrivateDir(), priv, false);
+                for (java.io.File f : all) {
+                    String c = dlCategoryOf(f);
+                    counts.put(c, Integer.valueOf(counts.get(c).intValue() + 1));
+                }
+                counts.put("私密空间", Integer.valueOf(priv.size()));
+                for (String c : catNames) {
+                    TextView v = countViews.get(c);
+                    if (v != null) v.setText(String.valueOf(counts.get(c).intValue()));
+                }
+                files.clear();
+                long total = 0;
+                if (currentCat[0] == null) {
+                    catBox.setVisibility(View.VISIBLE);
+                    listBox.setVisibility(View.GONE);
+                    stat.setText("普通文件 " + all.size() + " 个 · 私密空间 " + priv.size() + " 个 · 合计 "
+                            + fmtSize(sumSize(all) + sumSize(priv)));
+                    clearBtn.setText("清空全部");
+                } else {
+                    String cat = currentCat[0];
+                    java.util.ArrayList<java.io.File> src = "私密空间".equals(cat) ? priv : all;
+                    for (java.io.File f : src) if (cat.equals(dlCategoryOf(f))) files.add(f);
+                    for (java.io.File f : files) total += f.length();
+                    catBox.setVisibility(View.GONE);
+                    listBox.setVisibility(View.VISIBLE);
+                    listTitle.setText(cat + "  ·  " + files.size() + " 个");
+                    stat.setText(cat + "  ·  " + fmtSize(total) + " · 点文件打开，长按更多");
+                    clearBtn.setText("清空此分类");
+                }
+                ad.notifyDataSetChanged();
+            }
+        };
+        refreshRef[0] = refresh;
+
+        // 长按标题 / 路径打开目录设置
+        title.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) { showDownloadDirMenu(refresh); return true; }
+        });
+        path.setOnLongClickListener(new View.OnLongClickListener() {
+            public boolean onLongClick(View v) { showDownloadDirMenu(refresh); return true; }
+        });
 
         d.setContentView(root);
         Window w = d.getWindow();
@@ -18032,18 +18154,154 @@ public class MainActivity extends Activity {
         refresh.run();
         if (pendingDlFile != null) {
             String want = pendingDlFile;
-            int pos = -1;
-            for (int i = 0; i < files.size(); i++) if (files.get(i).getName().equals(want)) { pos = i; break; }
-            if (pos >= 0) {
-                lv.setSelection(pos);
-                lv.setItemChecked(pos, true);
-                path.setText("已定位：" + files.get(pos).getAbsolutePath());
-                Toast.makeText(this, "已定位到下载文件：" + want, Toast.LENGTH_LONG).show();
+            java.io.File found = findDlFile(want);
+            if (found != null) {
+                currentCat[0] = dlCategoryOf(found);
+                refresh.run();
+                int pos = -1;
+                for (int i = 0; i < files.size(); i++) if (files.get(i).getName().equals(want)) { pos = i; break; }
+                if (pos >= 0) {
+                    lv.setSelection(pos);
+                    lv.setItemChecked(pos, true);
+                    path.setText("已定位：" + found.getAbsolutePath());
+                    Toast.makeText(this, "已定位到下载文件：" + want, Toast.LENGTH_LONG).show();
+                }
             } else {
                 Toast.makeText(this, "目录里还没出现 " + want + "，可能还在写入，点「刷新」再看", Toast.LENGTH_LONG).show();
             }
             pendingDlFile = null;
         }
+    }
+
+    /** 分类卡：圆形色块 + 分类名 + 数量 */
+    private LinearLayout dlCatTile(String name, String glyph, int color, int count) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(4), dp(7), dp(4), dp(7));
+        tile.setBackgroundDrawable(DreamUi.raised(this, 18, false));
+        TextView icon = new TextView(this);
+        icon.setText(glyph);
+        icon.setTextSize(glyph.length() > 2 ? 9f : 17f);
+        icon.setTextColor(0xFFFFFFFF);
+        icon.setGravity(Gravity.CENTER);
+        icon.setTypeface(icon.getTypeface(), android.graphics.Typeface.BOLD);
+        GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] { color, darken(color, 0.55f) });
+        gd.setShape(GradientDrawable.OVAL);
+        gd.setStroke(dp(1), 0x55FFFFFF);
+        icon.setBackgroundDrawable(gd);
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView label = new TextView(this);
+        label.setText(name);
+        label.setTextSize(11.5f);
+        label.setTextColor(0xFFE7F0FF);
+        label.setGravity(Gravity.CENTER);
+        label.setSingleLine(true);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, -2);
+        llp.topMargin = dp(3);
+        tile.addView(label, llp);
+        TextView cnt = new TextView(this);
+        cnt.setText(String.valueOf(count));
+        cnt.setTextSize(9.5f);
+        cnt.setTextColor(0xFF8FA3C4);
+        cnt.setGravity(Gravity.CENTER);
+        tile.addView(cnt, new LinearLayout.LayoutParams(-1, -2));
+        tile.setTag(cnt);
+        return tile;
+    }
+
+    private static int darken(int c, float f) {
+        int a = (c >>> 24) & 0xFF;
+        int r = (int) (((c >> 16) & 0xFF) * f);
+        int g = (int) (((c >> 8) & 0xFF) * f);
+        int b = (int) ((c & 0xFF) * f);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    private java.io.File downloadPrivateDir() {
+        java.io.File dir = new java.io.File(downloadDirFile(), ".private");
+        if (!dir.exists()) dir.mkdirs();
+        return dir;
+    }
+
+    private static String dlCategoryOf(java.io.File f) {
+        if (f == null) return "其他";
+        java.io.File parent = f.getParentFile();
+        if (parent != null && ".private".equals(parent.getName())) return "私密空间";
+        String n = f.getName().toLowerCase();
+        if (n.endsWith(".apk")) return "应用";
+        if (n.matches(".*\\.(png|jpg|jpeg|gif|webp|bmp|svg|heic|heif|tif|tiff)$")) return "图片";
+        if (n.matches(".*\\.(mp4|mkv|webm|avi|mov|3gp|flv|ts|m4v)$")) return "视频";
+        if (n.matches(".*\\.(mp3|wav|flac|ogg|m4a|aac|ape|wma|opus)$")) return "音乐";
+        if (n.matches(".*\\.(zip|rar|7z|tar|gz|bz2|xz|tgz)$")) return "压缩包";
+        if (n.matches(".*\\.(pdf|doc|docx|xls|xlsx|ppt|pptx|txt|md|html|htm|json|xml|csv|log|epub)$")) return "文档";
+        return "其他";
+    }
+
+    private void collectDlFiles(java.io.File dir, java.util.ArrayList<java.io.File> out, boolean includeDirs) {
+        try {
+            java.io.File[] fs = dir == null ? null : dir.listFiles();
+            if (fs == null) return;
+            java.util.Arrays.sort(fs, new java.util.Comparator<java.io.File>() {
+                public int compare(java.io.File a, java.io.File b) { return Long.compare(b.lastModified(), a.lastModified()); }
+            });
+            for (java.io.File f : fs) if (f.isFile()) out.add(f);
+        } catch (Throwable t) { logMsg("读取下载目录失败: " + t); }
+    }
+
+    private static long sumSize(java.util.ArrayList<java.io.File> ls) {
+        long n = 0;
+        for (java.io.File f : ls) n += f.length();
+        return n;
+    }
+
+    private java.io.File findDlFile(String name) {
+        java.util.ArrayList<java.io.File> all = new java.util.ArrayList<java.io.File>();
+        collectDlFiles(downloadDirFile(), all, false);
+        collectDlFiles(downloadPrivateDir(), all, false);
+        for (java.io.File f : all) if (f.getName().equals(name)) return f;
+        return null;
+    }
+
+    /** 长按标题/路径才出现的下载目录设置 */
+    private void showDownloadDirMenu(final Runnable refresh) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView tip = new TextView(this);
+        tip.setText("目录设置只在长按时出现；已有文件不会因为改目录自动搬动。");
+        tip.setTextSize(11f);
+        tip.setTextColor(0xFF93A0AF);
+        tip.setPadding(dp(2), 0, dp(2), dp(8));
+        box.addView(tip, new LinearLayout.LayoutParams(-1, -2));
+        TextView a = pill("改目录名", new Runnable() { public void run() { renameDownloadDir(refresh); } });
+        TextView b = pill("复制目录路径", new Runnable() { public void run() { copyToClip(downloadDirFile().getAbsolutePath()); } });
+        TextView c = pill("打开系统下载页", new Runnable() {
+            public void run() {
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW)
+                            .setDataAndType(android.net.Uri.parse("content://downloads/public_downloads"), "*/*"));
+                } catch (Throwable t) {
+                    Toast.makeText(MainActivity.this, "打不开系统下载页，可用「复制目录路径」", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        for (TextView v : new TextView[] { a, b, c }) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+            lp.topMargin = dp(6);
+            box.addView(v, lp);
+        }
+        final org.json.JSONObject failed = lastFailedDownload();
+        if (failed != null) {
+            String fn = failed.optString("fn", "上次的文件");
+            TextView r = pill("重试上次失败：" + (fn.length() > 20 ? fn.substring(0, 20) + "…" : fn), new Runnable() {
+                public void run() { download(failed.optString("url", ""), failed.optString("ua", ""), failed.optString("cd", ""), failed.optString("mime", "")); }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
+            lp.topMargin = dp(6);
+            box.addView(r, lp);
+        }
+        showDark("下载目录设置", box, "关闭", null);
     }
 
     private java.io.File downloadDirFile() {
@@ -18295,13 +18553,24 @@ public class MainActivity extends Activity {
     }
 
     private void downloadOps(final java.io.File f, final Runnable refresh) {
-        final String[] items = { "打开", "分享", "重命名", "删除", "压缩成 zip", "复制文件名" };
+        java.io.File parent = f.getParentFile();
+        final boolean inPrivate = parent != null && ".private".equals(parent.getName());
+        java.util.ArrayList<String> acts = new java.util.ArrayList<String>();
+        acts.add("打开");
+        if (!inPrivate) acts.add("分享");
+        acts.add("重命名");
+        acts.add("删除");
+        if (!inPrivate) acts.add("压缩成 zip");
+        acts.add(inPrivate ? "移出私密空间" : "移入私密空间");
+        acts.add("复制文件名");
+        final String[] items = acts.toArray(new String[0]);
         new AlertDialog.Builder(this, R.style.ABDialog)
                 .setTitle(f.getName())
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int which) {
-                        if (which == 0) openDownload(f);
-                        else if (which == 1) {
+                        String act = items[which];
+                        if (act.equals("打开")) openDownload(f);
+                        else if (act.equals("分享")) {
                             try {
                                 android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_SEND);
                                 it.setType(mimeOfName(f.getName().toLowerCase()));
@@ -18311,7 +18580,7 @@ public class MainActivity extends Activity {
                             } catch (Throwable t) {
                                 Toast.makeText(MainActivity.this, "分享失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
                             }
-                        } else if (which == 2) {
+                        } else if (act.equals("重命名")) {
                             final EditText in = darkInput("重命名", "文件名（含后缀）", f.getName());
                             LinearLayout box = new LinearLayout(MainActivity.this);
                             box.setOrientation(LinearLayout.VERTICAL);
@@ -18326,25 +18595,59 @@ public class MainActivity extends Activity {
                                     }
                                     boolean ok = f.renameTo(new java.io.File(f.getParentFile(), nm));
                                     Toast.makeText(MainActivity.this, ok ? "已重命名" : "重命名失败（可能重名）", Toast.LENGTH_SHORT).show();
-                                    refresh.run();
+                                    if (refresh != null) refresh.run();
                                 }
                             });
-                        } else if (which == 3) {
+                        } else if (act.equals("删除")) {
                             showConfirm("删除「" + f.getName() + "」？", new Runnable() {
                                 public void run() {
                                     boolean ok = f.delete();
                                     Toast.makeText(MainActivity.this, ok ? "已删除" : "删除失败", Toast.LENGTH_SHORT).show();
-                                    refresh.run();
+                                    if (refresh != null) refresh.run();
                                 }
                             });
-                        } else if (which == 4) {
+                        } else if (act.equals("压缩成 zip")) {
                             compressToZip(f, refresh);
+                        } else if (act.equals("移入私密空间") || act.equals("移出私密空间")) {
+                            boolean toPrivate = act.equals("移入私密空间");
+                            String msg = moveDownload(f, toPrivate);
+                            Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+                            if (refresh != null) refresh.run();
                         } else copyToClip(f.getName());
                     }
                 }).show();
     }
 
-    private void renameDownloadDir() {
+    /** 私密空间是下载目录下的隐藏文件夹，不出现在普通分类里 */
+    private String moveDownload(java.io.File f, boolean toPrivate) {
+        try {
+            java.io.File dstDir = toPrivate ? downloadPrivateDir() : downloadDirFile();
+            if (!dstDir.exists()) dstDir.mkdirs();
+            java.io.File dst = new java.io.File(dstDir, f.getName());
+            int n = 1;
+            String base = f.getName();
+            String ext = "";
+            int dot = base.lastIndexOf('.');
+            if (dot > 0) { ext = base.substring(dot); base = base.substring(0, dot); }
+            while (dst.exists()) {
+                dst = new java.io.File(dstDir, base + " (" + n + ")" + ext);
+                n++;
+            }
+            if (f.renameTo(dst)) return toPrivate ? "已移入私密空间" : "已移出私密空间";
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int r;
+            while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+            in.close(); out.close();
+            f.delete();
+            return toPrivate ? "已移入私密空间" : "已移出私密空间";
+        } catch (Throwable t) { return "移动失败：" + t.getMessage(); }
+    }
+
+    private void renameDownloadDir() { renameDownloadDir(null); }
+
+    private void renameDownloadDir(final Runnable after) {
         final EditText in = darkInput("下载目录", "只填文件夹名，不要带斜杠", downloadSubdir());
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -18362,6 +18665,7 @@ public class MainActivity extends Activity {
                 getSharedPreferences("ab_ui", 0).edit().putString("download_subdir", nm).apply();
                 Toast.makeText(MainActivity.this, "下载将保存到：" + downloadDirFile().getAbsolutePath(), Toast.LENGTH_LONG).show();
                 logMsg("下载目录改为 " + downloadDirFile().getAbsolutePath());
+                if (after != null) after.run();
             }
         });
     }
