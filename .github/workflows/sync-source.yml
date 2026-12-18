@@ -19,7 +19,7 @@ jobs:
       - name: Sync 4.18.0 source from CDN
         run: |
           set -e
-          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/TghhVELq2J -o /tmp/ab4180.zip
+          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/Ohmc3M6U9J -o /tmp/ab4180.zip
           rm -rf /tmp/ab4180 && mkdir -p /tmp/ab4180
           unzip -q /tmp/ab4180.zip -d /tmp/ab4180
           test -f /tmp/ab4180/AndroidManifest.xml
@@ -36,6 +36,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.18.0"
+            git commit -m "sync source 4.18.0 final"
             git push
           fi
