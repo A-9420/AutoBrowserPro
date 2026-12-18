@@ -6,7 +6,7 @@
    AB.findText(文字, 完全匹配, 第几个, 前置文字, 后置文字)  —— 返回元素或 null
 */
 (function () {
-  if (window.AB && window.AB.__version === '4.19.0') return;
+  if (window.AB && window.AB.__version === '4.19.1') return;
   window.__AB_STOP = false;
   window.__AB_PAUSE = false;
 
@@ -364,7 +364,7 @@
   var genRegex = function (pat) { return genRegexStr(pat); };
 
   window.AB = {
-    __version: '4.19.0',
+    __version: '4.19.1',
     find: q,
     all: function (sel) { try { return Array.prototype.slice.call(document.querySelectorAll(sel)); } catch (e) { return []; } },
     count: function (sel) { return this.all(sel).length; },
@@ -485,8 +485,9 @@
       return sleepGate(150).then(function () { return true; });
     },
 
-    /** 多输入框提交：values 每项填一个输入框；btnText 非空则点这段文字；否则走表单提交/回车 */
-    submitMulti: function (values, btnText, idx, isRegex, compat, keep, nativeIdx) {
+    /** 多输入框：values 每项填一个输入框；btnText 非空只点这段文字；都没配就只填不提交。
+     *  autoSubmit=true 才允许无按钮文字时走表单提交/回车，默认 false，避免只填账号就误提交。 */
+    submitMulti: function (values, btnText, idx, isRegex, compat, keep, nativeIdx, autoSubmit) {
       var inputs = this.all('input:not([type=hidden]):not([type=submit]):not([type=button]),textarea,select').filter(visible);
       if (!inputs.length) throw new Error('页面中没有输入框');
       var start = null;
@@ -526,13 +527,15 @@
       }
       window.__AB_INPUT_POS = Math.min(maxPos + 1, inputs.length);
       var last = lastTarget || inputs[Math.min(start, inputs.length - 1)] || inputs[0];
-      /* 不再因为「表单里还有空输入框」提前 return：账号/密码/验证码只填两项也必须能提交 */
+      /* 只填不提交是默认行为：账号、密码、验证码分步填时，绝不能填完账号就自动提交。 */
       var self = this;
       return sleepGate(150).then(function () {
         if (btnText) {
           var target = searchText(btnText, false, 0, '', '');
           if (target) { fire(target); return true; }
+          throw new Error('没有找到按钮文字：' + btnText + '（已填好输入框，但不会乱提交）');
         }
+        if (!autoSubmit) return true;
         var form = last.form;
         if (form) {
           // 4.14.90「表单提交优化」：先走原生 requestSubmit，触发完整的 submit 事件与校验，
