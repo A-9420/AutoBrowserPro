@@ -59,6 +59,15 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import com.vmb.auto.ui.DepthBackdropView;
+import com.vmb.auto.ui.LocalThemeEngine;
+import com.vmb.auto.ui.ThemePack;
+import com.vmb.auto.ui.UiDialog;
+import com.vmb.auto.ui.UiKit;
+import com.vmb.auto.ui.UiList;
+import com.vmb.auto.ui.UiRow;
+import com.vmb.auto.ui.UiToolbar;
+import com.vmb.auto.ui.UiTheme;
 
 /** 自动浏览器 Pro —— 浏览器 + 步骤式脚本列表 + 网页录制 */
 public class MainActivity extends Activity {
@@ -66,6 +75,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private final WindowStore winStore = new WindowStore();
     private FrameLayout webHost;
+    private DepthBackdropView backdrop;
     /** 4.14.88 每窗 Cookie 容器：与 winStore.urls 一一对应 */
     /** 该窗口是否需要用系统 CookieManager 回灌一次（首次导航 / 表单 POST 之后） */
     private boolean cookieIsolation = true;
@@ -560,7 +570,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        UiTheme.init(this);
         setContentView(R.layout.activity_main);
+        try {
+            FrameLayout root = (FrameLayout) findViewById(R.id.root);
+            if (root != null) {
+                root.setBackgroundDrawable(null);
+                backdrop = new DepthBackdropView(this);
+                backdrop.setPack(UiTheme.pack());
+                root.addView(backdrop, 0, new FrameLayout.LayoutParams(-1, -1));
+            }
+        } catch (Throwable ignored) { }
         loadRuntimeSettings();
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -578,6 +598,14 @@ public class MainActivity extends Activity {
         }, 2000);
         web = findViewById(R.id.web);
         try { webHost = (FrameLayout) web.getParent(); } catch (Throwable ignored) { }
+        try {
+            web.setBackgroundColor(0x00000000);
+            web.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+                public void onScrollChange(View v, int sx, int sy, int ox, int oy) {
+                    if (backdrop != null) backdrop.setScrollPx(sy);
+                }
+            });
+        } catch (Throwable ignored) { }
         /* 4.15.0：启动就建立一个完整窗口槽位，WebView 直接绑定，避免数组长度错位 */
         winStore.add(HOME, "新窗口", "", false, false, new WinCookieJar(), false);
         winStore.webs.set(0, web);
@@ -592,6 +620,17 @@ public class MainActivity extends Activity {
         setTabCurrent(restored ? tabCur : 0);
         trCover = findViewById(R.id.tr_cover);
         urlBar = findViewById(R.id.url);
+        try {
+            View topBar = findViewById(R.id.top_bar);
+            View bottomBar = findViewById(R.id.bottom_bar);
+            if (topBar != null) topBar.setBackgroundDrawable(UiKit.glass(this, 20, true));
+            if (bottomBar != null) bottomBar.setBackgroundDrawable(UiKit.glass(this, 22, true));
+            if (urlBar != null) {
+                urlBar.setBackgroundDrawable(UiKit.input(this));
+                urlBar.setTextColor(UiTheme.pack().text);
+                urlBar.setHintTextColor(UiTheme.pack().textFaint);
+            }
+        } catch (Throwable ignored) { }
         logView = findViewById(R.id.log);
         batchBar = findViewById(R.id.batch_bar);
         batchInfo = findViewById(R.id.batch_info);
@@ -723,6 +762,9 @@ public class MainActivity extends Activity {
         handleIncoming(firstIntent);
         lastUserAt = System.currentTimeMillis();
         ui.postDelayed(leaveTick, 60000);
+        ui.postDelayed(new Runnable() {
+            public void run() { maybeShowThemeIntro(); }
+        }, 1600);
     }
 
     @Override
@@ -7442,6 +7484,7 @@ public class MainActivity extends Activity {
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
             { "某步失败就停止", "找不到目标文字、没点成时立刻停下，不在错误页面继续点", "fail_stop", "swT", "常用" },
             { "保存浏览历史", "记录打开过的 http/https 网址，关闭后不留痕", "save_history", "swT", "常用" },
+            { "本地主题", "按所在城市换 3D 主题；只取城市不存坐标，也可手动选", "local_theme", "act", "常用" },
             { "网页字体大小", "只改网页里的字，界面大小不变", "fontsize", "val", "网页" },
             { "清除缓存", "清空网页缓存与历史记录", "clear", "act", "网页" },
             { "秒开缓存", "回访站点直接读本地缓存，打开更快", "fast_cache", "sw", "网页" },
@@ -7478,6 +7521,214 @@ public class MainActivity extends Activity {
             { "关于自动浏览器", "版本 %v · 自研版", "about", "act", "关于" }
     };
 
+    /* ---------------- 4.18 本地主题 / 城市元素 ---------------- */
+
+    private boolean themeDialogOpen = false;
+
+    private void refreshThemeChrome() {
+        try {
+            View topBar = findViewById(R.id.top_bar);
+            View bottomBar = findViewById(R.id.bottom_bar);
+            if (topBar != null) topBar.setBackgroundDrawable(UiKit.glass(this, 20, true));
+            if (bottomBar != null) bottomBar.setBackgroundDrawable(UiKit.glass(this, 22, true));
+            if (urlBar != null) {
+                urlBar.setBackgroundDrawable(UiKit.input(this));
+                urlBar.setTextColor(UiTheme.pack().text);
+                urlBar.setHintTextColor(UiTheme.pack().textFaint);
+            }
+            if (backdrop != null) backdrop.setPack(UiTheme.pack());
+            if (settingsLayer != null) {
+                paintAppBg(settingsLayer);
+                if (settingsBody != null) renderSettings();
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    private void applyLocalTheme(ThemePack p, boolean located, String msg) {
+        UiTheme.apply(p);
+        try {
+            Window win = getWindow();
+            if (win != null) {
+                win.setStatusBarColor(UiTheme.darken(p.bgTop, 0.10f));
+                win.setNavigationBarColor(UiTheme.darken(p.bgBottom, 0.18f));
+            }
+        } catch (Throwable ignored) { }
+        refreshThemeChrome();
+        if (msg != null && msg.length() > 0) {
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void maybeShowThemeIntro() {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("ab_ui", 0);
+            if (sp.getBoolean("theme_intro", false)) return;
+            if (themeDialogOpen) return;
+            themeDialogOpen = true;
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(16), dp(12), dp(16), dp(8));
+            TextView txt = new TextView(this);
+            txt.setText("4.18 起界面是「3D 梦幻版」。开启定位后只读取你所在的城市，用来换当地纹样与配色；坐标用完即丢，不写盘、不上传。不开启也能用通用「山河云纹」，并可随时手动选城市。");
+            txt.setTextSize(12.5f);
+            txt.setTextColor(UiTheme.pack().textDim);
+            txt.setLineSpacing(dp(3), 1f);
+            box.addView(txt, new LinearLayout.LayoutParams(-1, -2));
+            final Dialog d = UiDialog.show(this, "本地主题（只取城市）", box, "先不用", "去获取", new UiDialog.Action() {
+                public void run(Dialog dd) {
+                    themeDialogOpen = false;
+                    getSharedPreferences("ab_ui", 0).edit().putBoolean("theme_intro", true).apply();
+                }
+            }, new UiDialog.Action() {
+                public void run(Dialog dd) {
+                    themeDialogOpen = false;
+                    getSharedPreferences("ab_ui", 0).edit().putBoolean("theme_intro", true).apply();
+                    startLocationTheme();
+                }
+            }, false, false);
+        } catch (Throwable ignored) { themeDialogOpen = false; }
+    }
+
+    private void showLocalThemeDialog() {
+        if (themeDialogOpen) return;
+        themeDialogOpen = true;
+        final Dialog[] holder = new Dialog[1];
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(6));
+
+        UiList cur = new UiList(this);
+        cur.header("当前主题", UiTheme.pack().title());
+        cur.row("城市 / 省份", UiTheme.pack().located()
+                ? (UiTheme.pack().city + (UiTheme.pack().province.length() > 0 ? " · " + UiTheme.pack().province : ""))
+                : "未设置，使用通用山河云纹");
+        cur.row("隐私边界", "只保存城市名；坐标不落盘、不上传、不共享", null, 0, null);
+        box.addView(cur, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView use = UiKit.button(this, "使用当前位置（只取城市）", true);
+        use.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { themeDialogOpen = false; startLocationTheme(); }
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(-1, dp(46));
+        lp1.topMargin = dp(10);
+        box.addView(use, lp1);
+
+        TextView manual = UiKit.button(this, "手动选择城市", false);
+        manual.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { if (holder[0] != null) holder[0].dismiss(); } catch (Throwable ignored) { }
+                themeDialogOpen = false;
+                showCityPicker();
+            }
+        });
+        LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(-1, dp(46));
+        lp2.topMargin = dp(8);
+        box.addView(manual, lp2);
+
+        TextView reset = UiKit.button(this, "恢复通用主题", false);
+        reset.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try { if (holder[0] != null) holder[0].dismiss(); } catch (Throwable ignored) { }
+                themeDialogOpen = false;
+                LocalThemeEngine.clearSaved(MainActivity.this);
+                applyLocalTheme(ThemePack.generic(), false, "已恢复通用主题");
+            }
+        });
+        LinearLayout.LayoutParams lp3 = new LinearLayout.LayoutParams(-1, dp(46));
+        lp3.topMargin = dp(8);
+        box.addView(reset, lp3);
+
+        final Dialog d = UiDialog.show(this, "本地主题", box, "关闭", null, new UiDialog.Action() {
+            public void run(Dialog dd) { themeDialogOpen = false; }
+        }, null, false, false);
+        holder[0] = d;
+    }
+
+    private void startLocationTheme() {
+        if (!LocalThemeEngine.hasPermission(this)) {
+            Toast.makeText(this, "请允许定位权限；拒绝也不影响使用，可手动选城市", Toast.LENGTH_LONG).show();
+            LocalThemeEngine.requestPermission(this);
+            return;
+        }
+        final Dialog wait = UiDialog.show(this, "正在定位", simpleThemeText("只读取城市，8 秒内没结果就自动回退。"), "取消", null,
+                new UiDialog.Action() { public void run(Dialog d) { } }, null, false, false);
+        LocalThemeEngine.locate(this, new LocalThemeEngine.Callback() {
+            public void onResult(ThemePack p, boolean located, String message) {
+                try { if (wait != null && wait.isShowing()) wait.dismiss(); } catch (Throwable ignored) { }
+                applyLocalTheme(p, located, message);
+            }
+        });
+    }
+
+    private View simpleThemeText(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(12.5f);
+        t.setTextColor(UiTheme.pack().textDim);
+        t.setPadding(dp(16), dp(14), dp(16), dp(16));
+        return t;
+    }
+
+    private void showCityPicker() {
+        final UiList list = new UiList(this);
+        list.header("选择城市", "只换纹样与配色；不会记录坐标");
+        final Dialog[] ref = new Dialog[1];
+        final String[] q = { "" };
+        list.search("搜索城市，例如：重庆、杭州、三亚", new UiList.Query() {
+            public void onQuery(String text) { q[0] = text; fillCityRows(list, q[0], ref[0]); }
+        });
+        fillCityRows(list, "", null);
+        final Dialog d = UiDialog.show(this, "手动选择城市", list, "取消", null, new UiDialog.Action() {
+            public void run(Dialog dd) { }
+        }, null, true, true);
+        ref[0] = d;
+    }
+
+    private void fillCityRows(UiList list, String query, final Dialog dlg) {
+        if (list == null) return;
+        String q = query == null ? "" : query.trim();
+        list.clearRows();
+        list.section("全部城市");
+        int n = 0;
+        for (int i = 0; i < LocalThemeEngine.CITY_OPTIONS.length; i++) {
+            final String city = LocalThemeEngine.CITY_OPTIONS[i][0];
+            final String province = LocalThemeEngine.CITY_OPTIONS[i][1];
+            if (q.length() > 0 && !city.contains(q) && !province.contains(q)) continue;
+            boolean sel = city.equals(UiTheme.pack().city);
+            final UiRow row = new UiRow(this);
+            row.set(city, province, 0, sel ? "当前" : null, UiTheme.pack().accent, !sel, new View.OnClickListener() {
+                public void onClick(View v) {
+                    ThemePack p = LocalThemeEngine.applyManual(MainActivity.this, city, province);
+                    applyLocalTheme(p, true, "已切换为 " + p.title());
+                    try { if (dlg != null && dlg.isShowing()) dlg.dismiss(); } catch (Throwable ignored) { }
+                    themeDialogOpen = false;
+                }
+            });
+            if (list.rowCount() > 0) {
+                list.addRow(row);
+            } else {
+                list.addRow(row);
+            }
+            n++;
+        }
+        list.showEmpty("没有匹配的城市，试试省名或城市名");
+        list.footer("未收录城市回退「山河云纹」，并保留城市名铭牌。");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == LocalThemeEngine.REQ_LOCATION) {
+            boolean ok = false;
+            if (res != null) for (int r : res) if (r == android.content.pm.PackageManager.PERMISSION_GRANTED) { ok = true; break; }
+            if (ok) startLocationTheme();
+            else {
+                themeDialogOpen = false;
+                Toast.makeText(this, "未授权定位，继续使用通用主题；可手动选城市", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
     private void showSettings() {
         if (settingsLayer != null) return;
         final FrameLayout layer = new FrameLayout(this);
@@ -7488,31 +7739,10 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         layer.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setBackgroundDrawable(getResources().getDrawable(R.drawable.ui_glass_top));
-        top.setPadding(dp(10), 0, dp(14), 0);
-
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(22);
-        back.setTextColor(0xFFE8EDF4);
-        back.setGravity(Gravity.CENTER);
-        back.setBackgroundDrawable(roundBox(0x1FFFFFFF, 0x33FFFFFF, 12));
-        back.setOnClickListener(new View.OnClickListener() {
+        UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.addView(back, new LinearLayout.LayoutParams(dp(36), dp(36)));
-
-        TextView title = new TextView(this);
-        title.setText("设置");
-        title.setTextSize(16);
-        title.setTextColor(0xFFF3F6FA);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setPadding(dp(12), 0, 0, 0);
-        try { title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
-        top.addView(title, new LinearLayout.LayoutParams(-2, dp(52)));
+        top.subtitle("4.18 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -7565,7 +7795,7 @@ public class MainActivity extends Activity {
                 TextView head = new TextView(this);
                 head.setText("▸  " + g + "（" + groupCount + " 项）");
                 head.setTextSize(12.5f);
-                head.setTextColor(0xFF9CC0FF);
+                head.setTextColor(UiTheme.pack().accent);
                 head.setPadding(dp(14), dp(13), dp(14), dp(11));
                 head.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) {
@@ -7589,7 +7819,7 @@ public class MainActivity extends Activity {
         TextView foot = new TextView(this);
         foot.setText("分组默认收起，点组名展开。");
         foot.setTextSize(10f);
-        foot.setTextColor(0xFF6B7583);
+        foot.setTextColor(UiTheme.pack().textFaint);
         foot.setPadding(dp(6), dp(2), dp(6), 0);
         settingsBody.addView(foot, new LinearLayout.LayoutParams(-1, -2));
     }
@@ -7607,10 +7837,10 @@ public class MainActivity extends Activity {
     private void paintSwitch(TextView v, boolean on) {
         v.setText(on ? "开启" : "关闭");
         v.setTextSize(11.5f);
-        v.setTextColor(on ? 0xFF12161B : 0xFF8792A1);
+        v.setTextColor(on ? UiTheme.pack().onAccent : UiTheme.pack().textDim);
         v.setBackgroundDrawable(on
-                ? roundBox(0xFF7B92FF, 0xFF7B92FF, 15)
-                : roundBox(0xFF2A313B, 0xFF363F4C, 15));
+                ? UiKit.round(this, UiTheme.pack().accent, UiTheme.pack().accent, 15)
+                : UiKit.round(this, UiTheme.pack().surface2, UiTheme.pack().strokeSoft, 15));
         try {
             v.setTypeface(v.getTypeface(), on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         } catch (Throwable ignored) { }
@@ -7636,14 +7866,14 @@ public class MainActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(name);
         t.setTextSize(13.5f);
-        t.setTextColor(0xFFE8EDF4);
+        t.setTextColor(UiTheme.pack().text);
         col.addView(t, new LinearLayout.LayoutParams(-1, -2));
         if (summary != null && summary.indexOf("%v") >= 0) summary = summary.replace("%v", appVerName());
         if (summary != null && summary.length() > 0) {
             TextView sm = new TextView(this);
             sm.setText(summary);
             sm.setTextSize(10.5f);
-            sm.setTextColor(0xFF8792A1);
+            sm.setTextColor(UiTheme.pack().textDim);
             sm.setPadding(0, dp(3), 0, 0);
             col.addView(sm, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -7671,7 +7901,7 @@ public class MainActivity extends Activity {
         } else if ("val".equals(kind)) {
             ctl.setText(settingValue(key) + "  ›");
             ctl.setTextSize(12.5f);
-            ctl.setTextColor(0xFFC9D3FF);
+            ctl.setTextColor(UiTheme.pack().accent2);
             ctl.setBackgroundDrawable(roundBox(0xFF232A33, 0xFF313946, 9));
             ctl.setPadding(dp(10), dp(6), dp(10), dp(6));
             ctl.setOnClickListener(new View.OnClickListener() {
@@ -7687,7 +7917,7 @@ public class MainActivity extends Activity {
         } else {
             ctl.setText("›");
             ctl.setTextSize(16);
-            ctl.setTextColor(0xFF8792A1);
+            ctl.setTextColor(UiTheme.pack().textFaint);
             row.addView(ctl, new LinearLayout.LayoutParams(dp(22), -2));
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { settingAction(key); }
@@ -7803,6 +8033,7 @@ public class MainActivity extends Activity {
 
     private void settingAction(String key) {
         if ("findlive".equals(key)) { closeSettings(); showFindLivePanel(null); return; }
+        if ("local_theme".equals(key)) { showLocalThemeDialog(); return; }
         if ("homeeditor".equals(key)) { closeSettings(); showHomeEditor(); return; }
         if ("rules".equals(key)) { closeSettings(); showUserScripts(); return; }
         if ("trans_page".equals(key)) { closeSettings(); translatePage(false); return; }
@@ -8359,13 +8590,13 @@ public class MainActivity extends Activity {
         int sw = getResources().getDisplayMetrics().widthPixels;
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF262A31, 0, dp(13)));
+        card.setBackgroundDrawable(UiKit.glass(this, 22, true));
         card.setPadding(dp(4), dp(4), dp(4), dp(6));
 
         TextView title = new TextView(this);
         title.setText("窗口 Cookie 容器池");
         title.setTextSize(16f);
-        title.setTextColor(0xFFF5F7FA);
+        title.setTextColor(UiTheme.pack().text);
         title.setPadding(dp(14), dp(12), dp(14), dp(4));
         card.addView(title);
 
@@ -8509,8 +8740,7 @@ public class MainActivity extends Activity {
         title.setPadding(dp(18), dp(14), dp(18), dp(12));
         card.addView(title);
 
-        View dv = new View(this);
-        dv.setBackgroundColor(0xFF3A3D45);
+        View dv = UiKit.divider(this);
         card.addView(dv, new LinearLayout.LayoutParams(-1, 1));
 
         // 一键多开：单排 —— 标签 + 步进器 + 新建
@@ -8584,40 +8814,28 @@ public class MainActivity extends Activity {
         multi.addView(go, new LinearLayout.LayoutParams(-2, dp(30)));
         card.addView(multiWrap);
 
-        final ScrollView sv = new ScrollView(this);
-        sv.setFadingEdgeLength(0);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(body, new LinearLayout.LayoutParams(-1, -2));
-
         final String[] items = { "停止执行多个窗口", "暂停执行多个窗口", "开始执行多个窗口",
                 "刷新多个窗口", "关闭多个窗口", "读取脚本到多个窗口", "从书签打开多个窗口",
                 "关闭全部窗口", "并发数（同时执行几个窗口）", "窗口 Cookie 容器（每窗登录态）" };
+        UiList list = new UiList(this);
+        list.setBackgroundDrawable(null);
+        list.section("批量操作");
         for (int i = 0; i < items.length; i++) {
             final int which = i;
-            TextView row = new TextView(this);
-            row.setText(items[i]);
-            row.setTextSize(13.5f);
-            row.setTextColor(0xFFEDEDED);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(18), 0, dp(18), 0);
-            row.setBackgroundColor(0x00000000);
-            row.setOnClickListener(new View.OnClickListener() {
+            UiRow row = new UiRow(this);
+            row.set(items[i], null, 0, null, 0, true, new View.OnClickListener() {
                 public void onClick(View v) {
                     dlg.dismiss();
                     winsMenuAction(which);
                 }
             });
-            body.addView(row, new LinearLayout.LayoutParams(-1, dp(46)));
-            View line = new View(this);
-            line.setBackgroundColor(0xFF34373F);
-            body.addView(line, new LinearLayout.LayoutParams(-1, 1));
+            list.addRow(row);
         }
-
-        View dv2 = new View(this);
-        dv2.setBackgroundColor(0xFF3A3D45);
-        card.addView(dv2, new LinearLayout.LayoutParams(-1, 1));
+        ScrollView listScroll = new ScrollView(this);
+        listScroll.setFadingEdgeLength(0);
+        listScroll.setVerticalScrollBarEnabled(false);
+        listScroll.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(listScroll, new LinearLayout.LayoutParams(-1, dp(360)));
 
         // 底部：取消 靠右下角
         LinearLayout foot = new LinearLayout(this);
@@ -8628,17 +8846,14 @@ public class MainActivity extends Activity {
         TextView cancelRow = new TextView(this);
         cancelRow.setText("取消");
         cancelRow.setTextSize(13);
-        cancelRow.setTextColor(0xFFB7BEC9);
+        cancelRow.setTextColor(UiTheme.pack().textDim);
         cancelRow.setGravity(Gravity.CENTER);
         cancelRow.setPadding(dp(20), 0, dp(20), 0);
         cancelRow.setBackgroundDrawable(roundBox(0xFF34373F, 0, dp(15)));
         cancelRow.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
         foot.addView(cancelRow, new LinearLayout.LayoutParams(-2, dp(32)));
 
-        sv.setPadding(0, 0, 0, dp(2));
-        card.addView(sv, new LinearLayout.LayoutParams(-1, -2));
-        View dv3 = new View(this);
-        dv3.setBackgroundColor(0xFF3A3D45);
+        View dv3 = UiKit.divider(this);
         card.addView(dv3, new LinearLayout.LayoutParams(-1, 1));
         card.addView(foot);
 
@@ -12872,10 +13087,10 @@ public class MainActivity extends Activity {
         filter.setHint("筛选：关键字 / 网址 / 时间");
         filter.setSingleLine(true);
         filter.setTextSize(12);
-        filter.setTextColor(0xFF17212F);
-        filter.setHintTextColor(0xFF97A1B2);
-        filter.setBackgroundDrawable(roundBox(0xFFFFFFFF, 0xFFB4BAC4, 4));
-        filter.setPadding(dp(9), dp(6), dp(9), dp(6));
+        filter.setTextColor(UiTheme.pack().text);
+        filter.setHintTextColor(UiTheme.pack().textFaint);
+        filter.setBackgroundDrawable(UiKit.input(this));
+        filter.setPadding(dp(12), dp(6), dp(12), dp(6));
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(-1, -2);
         flp.setMargins(dp(14), dp(2), dp(14), dp(6));
         card.addView(filter, flp);
@@ -13087,44 +13302,47 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF2A2A2A, 0, 0));
+        card.setBackgroundDrawable(UiKit.glass(this, 20, true));
+        card.setElevation(dp(12));
 
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(14);
-        t.setTextColor(0xFFFFFFFF);
+        t.setTextSize(16f);
+        t.setTextColor(UiTheme.pack().text);
+        try { t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
         t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        t.setPadding(dp(16), dp(12), dp(16), dp(10));
         card.addView(t, new LinearLayout.LayoutParams(-1, -2));
 
-        View dv = new View(this);
-        dv.setBackgroundColor(0xFF8D909D);
+        View dv = UiKit.divider(this);
         card.addView(dv, new LinearLayout.LayoutParams(-1, 1));
 
         card.addView(content, new LinearLayout.LayoutParams(-1, -2));
 
-        View dv2 = new View(this);
-        dv2.setBackgroundColor(0xFF8D909D);
+        View dv2 = UiKit.divider(this);
         card.addView(dv2, new LinearLayout.LayoutParams(-1, 1));
 
         LinearLayout footer = new LinearLayout(this);
         footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setPadding(dp(6), dp(4), dp(6), dp(4));
         for (int i = 0; i < btns.length; i++) {
             if (i > 0) {
                 View vd = new View(this);
-                vd.setBackgroundColor(0xFF8D909D);
-                footer.addView(vd, new LinearLayout.LayoutParams(1, -1));
+                vd.setBackgroundColor(UiTheme.pack().strokeSoft);
+                LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(1, dp(22));
+                vlp.gravity = Gravity.CENTER_VERTICAL;
+                footer.addView(vd, vlp);
             }
             final int idx = i;
             TextView b = new TextView(this);
             b.setText(btns[i]);
-            b.setTextSize(12.5f);
-            b.setTextColor(0xFFEAEAEA);
+            b.setTextSize(13f);
+            b.setTextColor(i == btns.length - 1 ? UiTheme.pack().accent : UiTheme.pack().textDim);
             b.setGravity(Gravity.CENTER);
             b.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { d.dismiss(); if (acts != null && idx < acts.length && acts[idx] != null) acts[idx].run(); }
             });
-            footer.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1f));
+            footer.addView(b, new LinearLayout.LayoutParams(0, dp(44), 1f));
         }
         card.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
@@ -13132,9 +13350,9 @@ public class MainActivity extends Activity {
         d.setContentView(card, new LinearLayout.LayoutParams((int) (sw * 0.92f), -2));
         Window w = d.getWindow();
         if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(0xFF202020));
+            w.setBackgroundDrawable(new ColorDrawable(0));
             WindowManager.LayoutParams wlp = w.getAttributes();
-            wlp.dimAmount = 0.4f;
+            wlp.dimAmount = 0.48f;
             w.setAttributes(wlp);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
@@ -13751,8 +13969,17 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF181D23, 0xFF2C333D, 16));
-        card.setPadding(dp(8), dp(10), dp(8), dp(10));
+        card.setBackgroundDrawable(UiKit.glass(this, 22, true));
+        card.setPadding(dp(8), dp(12), dp(8), dp(12));
+        card.setElevation(dp(10));
+
+        TextView mtitle = UiKit.text(this, "快捷菜单", 13f, UiTheme.pack().text);
+        try { mtitle.setTypeface(mtitle.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
+        mtitle.setPadding(dp(12), dp(2), dp(12), 0);
+        card.addView(mtitle, new LinearLayout.LayoutParams(-1, -2));
+        TextView msub = UiKit.text(this, UiTheme.pack().title(), 10.5f, UiTheme.pack().textDim);
+        msub.setPadding(dp(12), dp(2), dp(12), dp(8));
+        card.addView(msub, new LinearLayout.LayoutParams(-1, -2));
 
         final String[] names = { "添加书签", "书签/历史", "刷新", "自动刷新", "标识", "录制脚本",
                 "开发者模式", "下载目录", "代理", "设置",
@@ -13782,7 +14009,8 @@ public class MainActivity extends Activity {
                 android.graphics.drawable.RippleDrawable crd = null;
                 try {
                     crd = new android.graphics.drawable.RippleDrawable(
-                            android.content.res.ColorStateList.valueOf(0x1FFFFFFF), null, roundBox(0x00000000, 0, 0));
+                            android.content.res.ColorStateList.valueOf(UiTheme.alpha(UiTheme.pack().accent, 0x33)),
+                            UiKit.glassSoft(this, 14), roundBox(0x00000000, 0, 14));
                 } catch (Throwable ignored) { }
                 if (crd != null) cell.setBackgroundDrawable(crd);
                 android.widget.ImageView ic = new android.widget.ImageView(this);
@@ -13792,7 +14020,7 @@ public class MainActivity extends Activity {
                 TextView lb = new TextView(this);
                 lb.setText(names[idx]);
                 lb.setTextSize(11.5f);
-                lb.setTextColor(0xFFD5DCE5);
+                lb.setTextColor(UiTheme.pack().textDim);
                 lb.setPadding(0, dp(6), 0, 0);
                 lb.setGravity(Gravity.CENTER);
                 lb.setSingleLine(true);
@@ -13801,7 +14029,9 @@ public class MainActivity extends Activity {
                 cell.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View v) { d.dismiss(); menuAction(idx); }
                 });
-                row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, -2, 1f);
+                clp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                row.addView(cell, clp);
             }
             card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -18884,24 +19114,20 @@ public class MainActivity extends Activity {
 
     /** 全屏页面统一用主界面的深蓝紫渐变底，避免设置/书签/代理/下载各是一块纯黑 */
     private void paintAppBg(View v) {
-        try { v.setBackgroundDrawable(getResources().getDrawable(R.drawable.bg_app_gradient)); } catch (Throwable ignored) { }
+        try { v.setBackgroundDrawable(UiKit.background(this)); } catch (Throwable ignored) { }
     }
 
     private GradientDrawable roundBox(int fill, int stroke, float radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dp((int) radius));
-        if (stroke != 0) g.setStroke(dp(1), stroke);
-        return g;
+        return UiKit.round(this, UiTheme.map(fill), UiTheme.mapStroke(stroke), radius);
     }
 
     private EditText darkInput(String title, String hint, String def) {
         EditText et = new EditText(this);
         et.setTextSize(14);
-        et.setTextColor(0xFF17212F);
-        et.setHintTextColor(0xFF97A1B2);
-        et.setBackgroundDrawable(roundBox(0xFFFFFFFF, 0xFFB4BAC4, 4));
-        et.setPadding(dp(9), dp(6), dp(9), dp(6));
+        et.setTextColor(UiTheme.pack().text);
+        et.setHintTextColor(UiTheme.pack().textFaint);
+        et.setBackgroundDrawable(UiKit.input(this));
+        et.setPadding(dp(12), dp(6), dp(12), dp(6));
         et.setHint(hint);
         et.setText(def);
         et.setSingleLine(true);
@@ -18921,23 +19147,23 @@ public class MainActivity extends Activity {
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF2A2A2A, 0, 0));
+        card.setBackgroundDrawable(UiKit.glass(this, 20, true));
 
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextSize(14);
-        t.setTextColor(0xFFFFFFFF);
+        t.setTextColor(UiTheme.pack().text);
         t.setPadding(dp(8), dp(8), dp(8), dp(8));
         card.addView(t);
 
         View div = new View(this);
-        div.setBackgroundColor(0xFF8D909D);
+        div.setBackgroundColor(UiTheme.pack().strokeSoft);
         card.addView(div, new LinearLayout.LayoutParams(-1, 1));
 
         card.addView(content, new LinearLayout.LayoutParams(-1, -2));
 
         View div2 = new View(this);
-        div2.setBackgroundColor(0xFF8D909D);
+        div2.setBackgroundColor(UiTheme.pack().strokeSoft);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, 1);
         dlp.topMargin = dp(12);
         card.addView(div2, dlp);
@@ -18947,16 +19173,16 @@ public class MainActivity extends Activity {
         TextView cancel = new TextView(this);
         cancel.setText("取消");
         cancel.setTextSize(12.5f);
-        cancel.setTextColor(0xFFEAEAEA);
+        cancel.setTextColor(UiTheme.pack().textDim);
         cancel.setGravity(Gravity.CENTER);
         footer.addView(cancel, new LinearLayout.LayoutParams(0, dp(38), 1f));
         View vd = new View(this);
-        vd.setBackgroundColor(0xFF8D909D);
+        vd.setBackgroundColor(UiTheme.pack().strokeSoft);
         footer.addView(vd, new LinearLayout.LayoutParams(1, -1));
         TextView ok = new TextView(this);
         ok.setText(okText);
         ok.setTextSize(12.5f);
-        ok.setTextColor(0xFFEAEAEA);
+        ok.setTextColor(UiTheme.pack().accent);
         ok.setGravity(Gravity.CENTER);
         footer.addView(ok, new LinearLayout.LayoutParams(0, dp(38), 1f));
         card.addView(footer);

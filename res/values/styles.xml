@@ -5,12 +5,16 @@
         <item name="android:colorPrimaryDark">#FF16304F</item>
         <item name="android:colorAccent">#FF1F6FEB</item>
         <item name="android:windowBackground">@drawable/bg_app_gradient</item>
+        <item name="android:statusBarColor">#FF05070D</item>
+        <item name="android:navigationBarColor">#FF111A2E</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
     <style name="ABDialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">#FF7B92FF</item>
         <item name="android:colorPrimary">#FF7B92FF</item>
         <item name="android:windowBackground">@drawable/ui_dialog_bg</item>
-        <item name="android:colorBackground">#FF191E24</item>
+        <item name="android:colorBackground">#FF141C2A</item>
         <item name="android:textColorPrimary">#FFE8EDF4</item>
         <item name="android:textColorSecondary">#FF8792A1</item>
         <item name="android:textColorTertiary">#FF8792A1</item>
