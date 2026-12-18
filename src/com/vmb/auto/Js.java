@@ -98,9 +98,10 @@ public class Js {
                 }
                 idxArr = ia.append("]").toString();
             }
+            boolean autoSubmit = s.optBoolean("auto_submit", false);
             body.append("await AB.submitMulti(").append(arr).append(", ").append(q(s.optString("btn", "")))
                     .append(", ").append(index).append(", ").append(regex).append(", ").append(formSubmitCompat)
-                    .append(", ").append(keepValue).append(", ").append(idxArr).append(");");
+                    .append(", ").append(keepValue).append(", ").append(idxArr).append(", ").append(autoSubmit).append(");");
         } else if (ScriptStore.T_TEXT_REPLACE.equals(type)) {
             String an = s.optString("appear_num", "").trim();
             body.append("await AB.replaceText(").append(q(s.optString("old_text", ""))).append(", ")

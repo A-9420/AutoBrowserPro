@@ -499,6 +499,17 @@ public class MainActivity extends Activity {
     private final StringBuilder logBuf = new StringBuilder();
 
     /** 原版 3.4.1「通用 / 网页 / 脚本 / 性能 / 系统」里的可执行开关，启动时一次性读进内存 */
+    /** 4.19.1：旧版把「某步失败就停止」默认成开，升级后仍会停。这里一次性迁到默认关。 */
+    private void migrateFailContinue() {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("ab_ui", 0);
+            if (!sp.getBoolean("fail_continue_migrated", false)) {
+                sp.edit().putBoolean("fail_stop", false)
+                        .putBoolean("fail_continue_migrated", true).apply();
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private void loadRuntimeSettings() {
         android.content.SharedPreferences p = getSharedPreferences("ab_ui", 0);
         nightMode = p.getBoolean("night", false);
@@ -583,6 +594,7 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) { }
         loadRuntimeSettings();
+        migrateFailContinue();
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -3186,7 +3198,7 @@ public class MainActivity extends Activity {
     private void stepViewOnly(final int pos, final View rowView) {
         final JSONObject s = steps.optJSONObject(pos);
         if (s == null) return;
-        final boolean hasFail = pos == failIdx && failReason != null && failReason.trim().length() > 0;
+        final boolean hasFail = isFailStep(pos) && failReason != null && failReason.trim().length() > 0;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundResource(R.drawable.bg_pop_card);
@@ -3522,7 +3534,7 @@ public class MainActivity extends Activity {
         final JSONObject s = steps.optJSONObject(pos);
         if (s == null) return;
         final boolean off = s.optBoolean("disabled", false);
-        final boolean canReason = pos == failIdx && failReason != null && failReason.trim().length() > 0;
+        final boolean canReason = isFailStep(pos) && failReason != null && failReason.trim().length() > 0;
         final java.util.List<String> listItems = new java.util.ArrayList<String>();
         listItems.add(off ? "启用" : "禁用");
         listItems.add("复制");
@@ -3606,7 +3618,7 @@ public class MainActivity extends Activity {
         final JSONObject s = steps.optJSONObject(pos);
         if (s == null) return;
         final boolean off = s.optBoolean("disabled", false);
-        final boolean canReason = pos == failIdx && failReason != null && failReason.trim().length() > 0;
+        final boolean canReason = isFailStep(pos) && failReason != null && failReason.trim().length() > 0;
         final java.util.List<String> listItems = new java.util.ArrayList<String>();
         listItems.add("前面插入");
         listItems.add("设置重复次数");
@@ -4521,6 +4533,13 @@ public class MainActivity extends Activity {
             if (steps.optJSONObject(i) == s) return i;
         }
         return -1;
+    }
+
+    /** 失败过的步骤都标红：不是只记最后一次，前面失败的也不能“变回正常”。 */
+    private boolean isFailStep(int pos) {
+        if (pos < 0) return false;
+        if (pos == failIdx) return true;
+        return failLines != null && failLines.contains(String.valueOf(pos + 1));
     }
 
     private void clearHl() {
@@ -7487,7 +7506,7 @@ public class MainActivity extends Activity {
             { "全屏显示", "隐藏状态栏，网页显示区域更大", "full_screen", "sw", "常用" },
             { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
-            { "某步失败就停止", "找不到目标文字、没点成时立刻停下，不在错误页面继续点", "fail_stop", "swT", "常用" },
+            { "某步失败就停止", "默认关闭：哪一步失败就在原地标红，脚本继续走下一步；打开才立刻停", "fail_stop", "sw", "常用" },
             { "保存浏览历史", "记录打开过的 http/https 网址，关闭后不留痕", "save_history", "swT", "常用" },
             { "本地主题", "按所在城市换 3D 主题；只取城市不存坐标，也可手动选", "local_theme", "act", "常用" },
             { "网页字体大小", "只改网页里的字，界面大小不变", "fontsize", "val", "网页" },
@@ -7753,7 +7772,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.19 · " + UiTheme.pack().title());
+        top.subtitle("4.19.1 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -19523,7 +19542,7 @@ public class MainActivity extends Activity {
             TextView param = cv.findViewById(R.id.step_param);
             boolean selOn = selMode && selSet.contains(Integer.valueOf(pos));
             cv.setBackgroundColor(selOn ? 0x336FA8F5 : 0x00000000);
-            boolean done = doneSet.contains(pos) && pos != hlIdx && pos != failIdx;
+            boolean done = doneSet.contains(pos) && pos != hlIdx && !isFailStep(pos);
             idx.setText(selOn ? "✓" : (done ? "✓" : String.valueOf(pos + 1)));
             // 序号到三位数（100 步以上）塞不进 15dp 正圆，换等高的圆角胶囊，避免 3 位数被压成两行
             int numNow = pos + 1;
@@ -19544,7 +19563,7 @@ public class MainActivity extends Activity {
                 ilp.width = dp(15);
                 idx.setLayoutParams(ilp);
             }
-            idx.setTextColor(done ? 0xFF5FD08A : (pos == hlIdx ? 0xFF8FB4FF : (pos == failIdx ? 0xFFFF7B7B : 0xFFA9B6C8)));
+            idx.setTextColor(done ? 0xFF5FD08A : (pos == hlIdx ? 0xFF8FB4FF : (isFailStep(pos) ? 0xFFFF7B7B : 0xFFA9B6C8)));
             int repN = o.optInt("repeat", 0);
             int limN = o.optInt("limit", 0);
             int limLeft = limN;
@@ -19638,7 +19657,7 @@ public class MainActivity extends Activity {
                 }
             }
             boolean hl = pos == hlIdx;
-            boolean bad = pos == failIdx;
+            boolean bad = isFailStep(pos);
             // 禁用/被开关关闭的步骤整行压暗，一眼能看出这一步不会执行
             cv.setAlpha(off ? (hl ? 0.85f : 0.42f) : 1f);
             cv.setBackgroundColor(hl ? 0x333D7BFF : (bad ? 0x33FF4D4F : 0x00000000));
@@ -19857,29 +19876,28 @@ public class MainActivity extends Activity {
                             failCount++;
                             failRound++;
                             logMsg("✖ 这一步失败：" + result);
-                            boolean stopOnFail = getSharedPreferences("ab_ui", 0).getBoolean("fail_stop", true);
-                            JSONArray failSteps = c.scriptData == null ? null : c.scriptData.optJSONArray("failSteps");
-                            boolean hasFailPlan = failSteps != null && failSteps.length() > 0;
-                            if (stopOnFail && !hasFailPlan) {
-                                JSONObject cur = runSteps == null ? null : runSteps.optJSONObject(runIdx);
-                                int ci = matchHlIdx(cur);
-                                if (ci >= 0) {
-                                    failIdx = ci;
-                                    failReason = result;
-                                    try { if (adapter != null) adapter.notifyDataSetChanged(); } catch (Throwable ignored) { }
-                                }
-                                logMsg("■ 已停止：目标没找到/没做成就不再往下点，避免在错误页面上继续乱点");
-                                stopRun("第 " + (ci >= 0 ? ci + 1 : runIdx + 1) + " 步失败");
-                                return;
-                            }
                             JSONObject bad = runSteps == null ? null : runSteps.optJSONObject(runIdx);
                             int bi = matchHlIdx(bad);
+                            if (bi < 0) bi = runIdx;
                             if (bi >= 0) {
                                 failIdx = bi;
                                 failReason = result;
-                                try { if (!failLines.contains(String.valueOf(bi + 1))) failLines.add(String.valueOf(bi + 1)); } catch (Throwable ignored) { }
+                                try {
+                                    String sn = String.valueOf(bi + 1);
+                                    if (!failLines.contains(sn)) failLines.add(sn);
+                                } catch (Throwable ignored) { }
                                 try { if (adapter != null) adapter.notifyDataSetChanged(); } catch (Throwable ignored) { }
                             }
+                            boolean stopOnFail = getSharedPreferences("ab_ui", 0).getBoolean("fail_stop", false);
+                            JSONArray failSteps = c.scriptData == null ? null : c.scriptData.optJSONArray("failSteps");
+                            boolean hasFailPlan = failSteps != null && failSteps.length() > 0;
+                            if (stopOnFail && !hasFailPlan) {
+                                logMsg("■ 已停止：你在设置里开了「某步失败就停止」");
+                                stopRun("第 " + (bi >= 0 ? bi + 1 : runIdx + 1) + " 步失败");
+                                return;
+                            }
+                            logMsg("（失败继续）第 " + (bi >= 0 ? bi + 1 : runIdx + 1)
+                                    + " 步已标红，脚本继续走下一步；要停就手动点停止");
                         }
                         advance();
                     } finally {

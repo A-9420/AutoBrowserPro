@@ -53,7 +53,8 @@ public class StepDialog {
             { "but_str", "按钮文字", "T", "0", "np" },
             { "inputlist", "输入框列表", "L", "1", "a" },
             { "input_regex", "输入为正则", "C", "0", "np" },
-            { "submit_empty", "输入空以当前值提交", "C", "0", "np" }
+            { "submit_empty", "输入空以当前值提交", "C", "0", "np" },
+            { "auto_submit", "无按钮文字也自动提交", "C", "0", "np" }
     };
     private static final String[][] F_LOCAL = {
             { "delay", "执行延迟", "D", "0", "a" },
@@ -1343,6 +1344,7 @@ public class StepDialog {
             s.put("index", s.optInt("appear_num", 0));
             s.put("regex", s.optBoolean("input_regex", false));
             s.put("keep", s.optBoolean("submit_empty", false));
+            s.put("auto_submit", s.optBoolean("auto_submit", false));
         } else if (ScriptStore.T_GOTO.equals(type)) {
             s.put("param", s.optString("enter_site", ""));
         } else if (ScriptStore.T_RUN_LOCAL.equals(type) || ScriptStore.T_CHANGE_SCRIPT.equals(type)) {
