@@ -171,25 +171,43 @@ else
   note "    ✓ 日志里没有坐标输出"
 fi
 
-# 3.10 真全屏必须随时可退出、随时能开工具；不能再只靠系统手势区的顶/底热区
-note "[3.10] 全屏退出与工具可用性："
+# 3.10 全屏只隐藏系统栏，浏览器栏必须保留；不允许右上角常驻悬浮按钮
+note "[3.10] 全屏可用性与无悬浮按钮："
+for bad in "@+id/fs_dock" "@+id/fs_exit" "@+id/fs_tools"; do
+  if grep -qF "$bad" res/layout/activity_main.xml; then note "    ✗ 布局里仍有被否决的悬浮控件：$bad"; FAIL=1; else note "    ✓ 布局没有悬浮控件：$bad"; fi
+done
+if grep -qF "setupFullscreenDock" src/com/vmb/auto/MainActivity.java; then
+  note "    ✗ 仍存在 setupFullscreenDock"; FAIL=1
+else
+  note "    ✓ 右上角全屏 dock 已彻底移除"
+fi
+if awk '/private void applyImmersiveChrome\(boolean on\)/{f=1} f{print} f&&/^    }/{exit}' src/com/vmb/auto/MainActivity.java | grep -q 'top.setVisibility(View.VISIBLE)'; then
+  note "    ✓ 全屏保留浏览器顶栏"
+else
+  note "    ✗ 全屏没有保留浏览器顶栏"; FAIL=1
+fi
+if awk '/private void applyImmersiveChrome\(boolean on\)/{f=1} f{print} f&&/^    }/{exit}' src/com/vmb/auto/MainActivity.java | grep -q 'bottom.setVisibility(View.VISIBLE)'; then
+  note "    ✓ 全屏保留浏览器底栏"
+else
+  note "    ✗ 全屏没有保留浏览器底栏"; FAIL=1
+fi
+if grep -qF "if (fullscreenOn) { exitFullscreen(); return; }" src/com/vmb/auto/MainActivity.java; then
+  note "    ✓ 返回键退出全屏"
+else
+  note "    ✗ 返回键没有退出全屏分支"; FAIL=1
+fi
+
+# 3.11 应用下载页属于普通网页跳转，必须在当前窗口拦下，不能打断听歌/脚本
+note "[3.11] 应用商店与安装包网页拦截："
 for pair in \
-  "res/layout/activity_main.xml:@+id/fs_dock" \
-  "res/layout/activity_main.xml:@+id/fs_exit" \
-  "res/layout/activity_main.xml:@+id/fs_tools" \
-  "src/com/vmb/auto/MainActivity.java:private void setupFullscreenDock()" \
-  "src/com/vmb/auto/MainActivity.java:private void syncFullscreenDock()" \
-  "src/com/vmb/auto/MainActivity.java:private void exitFullscreen()" \
-  "src/com/vmb/auto/MainActivity.java:private void fullscreenTools()" \
-  "src/com/vmb/auto/MainActivity.java:if (fullscreenOn) { exitFullscreen(); return; }" ; do
+  "src/com/vmb/auto/MainActivity.java:private boolean isAppDownloadPage(String u)" \
+  "src/com/vmb/auto/MainActivity.java:private void guardAppDownload(final String u)" \
+  "src/com/vmb/auto/MainActivity.java:a.app.qq.com" \
+  "src/com/vmb/auto/MainActivity.java:if (blockAppJump && isAppDownloadPage(u)" \
+  "src/com/vmb/auto/MainActivity.java:当前页面不会跳走，音乐和脚本继续运行" ; do
   FF=${pair%%:*}; FK=${pair#*:}
   if grep -qF "$FK" "$FF"; then note "    ✓ $(basename $FF)：$FK"; else note "    ✗ $FF 缺少「$FK」"; FAIL=1; fi
 done
-if awk '/private void applyImmersiveChrome\(boolean on\)/{f=1} f{print} f&&/^    }/{exit}' src/com/vmb/auto/MainActivity.java | grep -q 'syncFullscreenDock()'; then
-  note "    ✓ 浏览器栏收起时同步显示全屏控制"
-else
-  note "    ✗ applyImmersiveChrome 没有同步全屏控制"; FAIL=1
-fi
 
 # ---------- 4) 编译 ----------
 note "[4] 编译："
