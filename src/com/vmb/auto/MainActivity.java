@@ -1,7 +1,6 @@
 package com.vmb.auto;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -60,6 +59,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import com.vmb.auto.ui.DepthBackdropView;
+import com.vmb.auto.ui.DreamDialog;
 import com.vmb.auto.ui.DreamUi;
 import com.vmb.auto.ui.LocalThemeEngine;
 import com.vmb.auto.ui.ThemePack;
@@ -684,7 +684,7 @@ public class MainActivity extends Activity {
                                     Toast.makeText(MainActivity.this, "日志已复制（" + all.length() + " 字）", Toast.LENGTH_SHORT).show();
                                     return;
                                 }
-                                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                                         .setTitle("清空日志？")
                                         .setMessage("界面日志和日志文件都会被清掉，出问题时就查不了。"
                                                 + "\n先「复制全部日志」存一份更稳妥。")
@@ -1363,7 +1363,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 try {
-                    new android.app.AlertDialog.Builder(MainActivity.this)
+                    new DreamDialog.Builder(MainActivity.this)
                         .setTitle("这个网站的证书有问题")
                         .setMessage("站点：" + hostName + "\n\n可能是证书过期、证书链不完整，或网络链路被干扰。\n继续访问有被窃听风险，只在信任该站点时才继续。")
                         .setPositiveButton("继续访问", new DialogInterface.OnClickListener() {
@@ -2864,7 +2864,7 @@ public class MainActivity extends Activity {
         });
         val.setOnLongClickListener(new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle(label)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle(label)
                         .setMessage("已设置 " + box.length() + " 个脚本，长按可清空。")
                         .setPositiveButton("清空", new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int w) {
@@ -3219,7 +3219,7 @@ public class MainActivity extends Activity {
     }
 
     private void tip(String title, String msg) {
-        new AlertDialog.Builder(this, R.style.ABDialog).setTitle(title).setMessage(msg)
+        new DreamDialog.Builder(this, R.style.ABDialog).setTitle(title).setMessage(msg)
                 .setPositiveButton("知道了", null).show();
     }
 
@@ -3329,7 +3329,7 @@ public class MainActivity extends Activity {
                 public void onClick(View v) {
                     try { if (holder[0] != null) holder[0].dismiss(); } catch (Throwable ignored) { }
                     if (which == 1) {
-                        new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                        new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                                 .setTitle("第 " + (pos + 1) + " 步为什么失败")
                                 .setMessage(cut(failReason, 300))
                                 .setPositiveButton("知道了", null).show();
@@ -3337,7 +3337,7 @@ public class MainActivity extends Activity {
                     }
                     String body;
                     try { body = s.toString(2); } catch (Throwable t) { body = s.toString(); }
-                    new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                    new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                             .setTitle("第 " + (pos + 1) + " 步参数（只读）")
                             .setMessage(body)
                             .setPositiveButton("知道了", null).show();
@@ -3780,7 +3780,7 @@ public class MainActivity extends Activity {
     /** 长按菜单里点了某一项 */
     private void stepMenuItem(final int pos, final JSONObject s, final boolean off, int which, final View rowView) {
         if (which == 8) {
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("第 " + (pos + 1) + " 步为什么失败")
                     .setMessage(cut(failReason, 300))
                     .setPositiveButton("知道了", null)
@@ -6917,7 +6917,7 @@ public class MainActivity extends Activity {
 
     /** 没有「所有文件访问」时引导一次 */
     private void askAllFiles() {
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("脚本目录需要存储权限")
                 .setMessage("脚本要存到 /storage/emulated/0/自动浏览器/ ，才能在文件管理器里直接看到、也能拿出去分享。\n\n没开权限时会先暂存在 App 私有目录里，功能不受影响。")
                 .setPositiveButton("去开启", new DialogInterface.OnClickListener() {
@@ -7005,7 +7005,11 @@ public class MainActivity extends Activity {
         LinearLayout contentBox = new LinearLayout(this);
         contentBox.setOrientation(LinearLayout.VERTICAL);
         contentBox.setPadding(dp(4), dp(6), dp(4), dp(6));
-        contentBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        DreamDialog.MaxHeightScrollView csv = new DreamDialog.MaxHeightScrollView(this,
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.46f));
+        csv.setVerticalScrollBarEnabled(false);
+        csv.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        contentBox.addView(csv, new LinearLayout.LayoutParams(-1, -2));
         card.addView(contentBox, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout footer = new LinearLayout(this);
@@ -7181,7 +7185,7 @@ public class MainActivity extends Activity {
             });
             row.setOnLongClickListener(new View.OnLongClickListener() {
                 public boolean onLongClick(View v) {
-                    new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                    new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                             .setTitle("删除脚本")
                             .setMessage("确定删除「" + f.getName() + "」？文件会被删掉，不可恢复。")
                             .setPositiveButton("删除", new DialogInterface.OnClickListener() {
@@ -7410,7 +7414,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (steps != null && steps.length() > 0) {
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("替换当前脚本？")
                     .setMessage("列表里现在有 " + steps.length() + " 步，读取「" + nm + "」会连同全局设置整份替换掉。\n想保留当前内容，取消后先点「保存」或「复制」。")
                     .setPositiveButton("替换", new DialogInterface.OnClickListener() {
@@ -7461,7 +7465,7 @@ public class MainActivity extends Activity {
         }
         final String txt = String.valueOf(cm.getPrimaryClip().getItemAt(0).getText());
         if (steps != null && steps.length() > 0) {
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("导入会替换当前脚本？")
                     .setMessage("列表里现在有 " + steps.length() + " 步，从剪贴板导入会整份替换（含全局设置）。想保留就先「复制」备份一下。")
                     .setPositiveButton("替换", new DialogInterface.OnClickListener() {
@@ -7502,7 +7506,7 @@ public class MainActivity extends Activity {
 
     /** 应用内重启：只重开界面与网页，脚本、设置都写盘保留，不用去系统里强停 */
     private void confirmRestart() {
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("重启应用？")
                 .setMessage("会重开界面并回到上次的网址，脚本列表与全局设置都保留。\n\n执行中的脚本会被停止。")
                 .setNegativeButton("取消", null)
@@ -7536,7 +7540,7 @@ public class MainActivity extends Activity {
                 + "· 临时缓存：" + mb(cacheSize) + "\n\n"
                 + "占地方的大头是验证码识别引擎（模型 13 兆 + 运行库 16 兆），"
                 + "为了不用装别家插件就能端上认验证码才带的。";
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("自动浏览器 Pro" + (ver == null || ver.length() == 0 ? "" : " " + ver))
                 .setMessage(txt)
                 .setPositiveButton("知道了", null)
@@ -7628,7 +7632,7 @@ public class MainActivity extends Activity {
         if (running) {
             // 执行中手滑回车：直接把执行页面顶掉，后面步骤全对着另一个页面点
             final String nu = u;
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("脚本正在执行")
                     .setMessage("现在跳到\n" + nu + "\n会把执行中的页面换掉，剩下的步骤就全落空了。")
                     .setPositiveButton("继续执行（不跳转）", null)
@@ -7930,7 +7934,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.20.1 · " + UiTheme.pack().title());
+        top.subtitle("4.20.2 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -8246,7 +8250,7 @@ public class MainActivity extends Activity {
         else if ("restart".equals(key)) confirmRestart();
         else if ("update".equals(key)) {
             final String[] items = { "立即检查更新", "修改更新地址", "恢复启动自动提示" };
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("版本更新")
                     .setItems(items, new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int which) {
@@ -8758,7 +8762,7 @@ public class MainActivity extends Activity {
         et.setHintTextColor(0xFF8A93A3);
         int pad = dp(16);
         et.setPadding(pad, pad, pad, pad);
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("并发数")
                 .setMessage("同时执行几个窗口。窗口总数不设上限，排队窗口会自动补位。")
                 .setView(et)
@@ -8889,7 +8893,7 @@ public class MainActivity extends Activity {
         close.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { dlg.dismiss(); } });
         all.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("清空全部窗口 Cookie？")
                         .setMessage("所有窗口的登录态都会被清掉，需要重新登录。")
                         .setPositiveButton("全部清空", new DialogInterface.OnClickListener() {
@@ -10599,7 +10603,7 @@ public class MainActivity extends Activity {
                 : batchReport.toString();
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         try {
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("批量任务结束")
                     .setMessage(msg + "\n\n" + report)
                     .setPositiveButton("知道了", null)
@@ -10632,7 +10636,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "现在只有一个窗口，没什么可关的", Toast.LENGTH_SHORT).show();
                 return;
             }
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("关闭其他 " + willClose + " 个窗口？")
                     .setMessage("只保留当前第 " + (tabCur + 1) + " 个窗口，其余 " + willClose + " 个都会被关掉，"
                             + "里面的页面进度、登录态都找不回来。")
@@ -10655,7 +10659,7 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "已经是单个首页窗口了", Toast.LENGTH_SHORT).show();
                 return;
             }
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("关闭全部 " + cnt + " 个窗口？")
                     .setMessage("全部关掉后回到一个干净的首页窗口，当前页的进度和登录态都会丢。")
                     .setPositiveButton("全部关闭", new DialogInterface.OnClickListener() {
@@ -10868,18 +10872,30 @@ public class MainActivity extends Activity {
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF2F2F2F, 0, 2));
+        card.setBackgroundDrawable(DreamUi.raised(this, 20, true));
+        card.setPadding(dp(6), dp(7), dp(6), dp(7));
+
+        TextView kicker = UiKit.text(this, "PAGE  ·  MENU", 8.5f, UiTheme.pack().accent);
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        kicker.setPadding(dp(8), dp(2), dp(8), dp(5));
+        card.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
 
         String[] items = { "页面属性", "运行环境", "截屏", "日志记录" };
+        String[] glyphs = { "▤", "◎", "▣", "≡" };
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
-            TextView tv = new TextView(this);
-            tv.setText(items[i]);
-            tv.setTextSize(14);
-            tv.setTextColor(0xFFEDEDED);
-            tv.setGravity(Gravity.CENTER);
-            tv.setPadding(dp(16), dp(11), dp(16), dp(11));
-            tv.setOnClickListener(new View.OnClickListener() {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), 0, dp(8), 0);
+            row.setMinimumHeight(dp(45));
+            row.setBackgroundDrawable(UiKit.ghost(this, 12));
+            TextView g = UiKit.text(this, glyphs[i], 13f, UiTheme.pack().accent);
+            g.setGravity(Gravity.CENTER);
+            row.addView(g, new LinearLayout.LayoutParams(dp(26), dp(36)));
+            TextView tv = UiKit.text(this, items[i], 13f, UiTheme.pack().text);
+            row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+            row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     dlg.dismiss();
                     if (idx == 0) showPageProps();
@@ -10888,19 +10904,23 @@ public class MainActivity extends Activity {
                     else showLogBook();
                 }
             });
-            card.addView(tv, new LinearLayout.LayoutParams(dp(120), -2));
+            row.setOnTouchListener(new UiKit.DepthTouchListener(0.98f));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(178), -2);
+            rlp.topMargin = i == 0 ? 0 : dp(4);
+            card.addView(row, rlp);
         }
-        dlg.setContentView(card, new LinearLayout.LayoutParams(dp(120), -2));
-        dlg.show();
+        dlg.setContentView(card, new LinearLayout.LayoutParams(dp(178), -2));
         Window w = dlg.getWindow();
         if (w != null) {
             w.setBackgroundDrawable(new ColorDrawable(0));
             WindowManager.LayoutParams wl = w.getAttributes();
             wl.gravity = Gravity.TOP | Gravity.RIGHT;
-            wl.x = dp(4);
-            wl.y = dp(50);
+            wl.x = dp(8);
+            wl.y = dp(54);
+            wl.dimAmount = 0f;
             w.setAttributes(wl);
         }
+        dlg.show();
     }
 
     /** 页面采集脚本：统计内容、收集可定位/可编辑元素（存入 window.__abEls） */
@@ -11208,7 +11228,9 @@ public class MainActivity extends Activity {
     private LinearLayout uiCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF191E24, 0xFF323A45, 14));
+        card.setBackgroundDrawable(DreamUi.raised(this, 24, true));
+        card.setPadding(dp(10), dp(8), dp(10), dp(10));
+        card.setElevation(dp(12));
         return card;
     }
 
@@ -11216,33 +11238,33 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(18), dp(14), dp(12), dp(10));
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(16);
-        t.setTextColor(0xFFF3F6FA);
-        try { t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD); } catch (Throwable ignored) { }
-        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView close = new TextView(this);
-        close.setText("关闭");
-        close.setTextSize(12);
-        close.setTextColor(0xFFA9B6FF);
-        close.setGravity(Gravity.CENTER);
-        close.setPadding(dp(12), dp(5), dp(12), dp(5));
-        close.setBackgroundDrawable(roundBox(0xFF262D36, 0xFF3A424E, 11));
-        close.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
+        head.setPadding(dp(6), dp(4), dp(2), dp(6));
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = UiKit.text(this, "DREAM UI  ·  SHEET", 9.5f, UiTheme.pack().accent);
+        try { kicker.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kicker.setTypeface(kicker.getTypeface(), android.graphics.Typeface.BOLD);
+        titles.addView(kicker, new LinearLayout.LayoutParams(-1, -2));
+        TextView t = UiKit.text(this, text, 19f, UiTheme.pack().text);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setPadding(0, dp(2), 0, 0);
+        titles.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        head.addView(DreamUi.close(this, new Runnable() {
+            public void run() {
                 if (softTarget != null) hideInput(softTarget);
                 dlg.dismiss();
             }
-        });
-        head.addView(close, new LinearLayout.LayoutParams(-2, -2));
+        }), new LinearLayout.LayoutParams(dp(38), dp(38)));
         card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
         View line = new View(this);
-        line.setBackgroundColor(0xFF2B323C);
+        line.setBackgroundColor(UiTheme.pack().strokeSoft);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-1, dp(1));
-        llp.leftMargin = dp(14);
-        llp.rightMargin = dp(14);
+        llp.leftMargin = dp(2);
+        llp.rightMargin = dp(2);
         card.addView(line, llp);
         return head;
     }
@@ -11250,10 +11272,10 @@ public class MainActivity extends Activity {
     private EditText uiInput(String hint, float size) {
         EditText et = new EditText(this);
         et.setTextSize(size);
-        et.setTextColor(0xFFEDF1F6);
-        et.setHintTextColor(0xFF6F7885);
-        et.setBackgroundDrawable(roundBox(0xFF20262D, 0xFF39424E, 10));
-        et.setPadding(dp(12), dp(9), dp(12), dp(9));
+        et.setTextColor(UiTheme.pack().text);
+        et.setHintTextColor(UiTheme.pack().textFaint);
+        et.setBackgroundDrawable(UiKit.input(this));
+        et.setPadding(dp(12), dp(10), dp(12), dp(10));
         et.setHint(hint);
         et.setSingleLine(true);
         return et;
@@ -11274,14 +11296,12 @@ public class MainActivity extends Activity {
         tv.setText(text);
         tv.setTextSize(12.5f);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(10), dp(10), dp(10), dp(10));
-        if (primary) {
-            tv.setTextColor(0xFF12161B);
-            tv.setBackgroundDrawable(roundBox(0xFF7B92FF, 0, 12));
-        } else {
-            tv.setTextColor(0xFFD5DCE5);
-            tv.setBackgroundDrawable(roundBox(0xFF262D36, 0xFF39424E, 12));
-        }
+        tv.setSingleLine(true);
+        tv.setPadding(dp(10), 0, dp(10), 0);
+        tv.setTextColor(primary ? UiTheme.pack().onAccent : UiTheme.pack().text);
+        tv.setBackgroundDrawable(primary ? UiKit.primary(this) : UiKit.secondary(this));
+        tv.setMinHeight(dp(44));
+        tv.setOnTouchListener(new UiKit.DepthTouchListener(primary ? 0.94f : 0.96f));
         return tv;
     }
 
@@ -11291,6 +11311,11 @@ public class MainActivity extends Activity {
             Window w = dlg.getWindow();
             if (w != null) {
                 w.setBackgroundDrawable(new ColorDrawable(0x00000000));
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.dimAmount = 0.52f;
+                lp.gravity = Gravity.CENTER;
+                w.setAttributes(lp);
+                w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
                 w.setLayout((int) (getResources().getDisplayMetrics().widthPixels * widthRatio), -2);
                 w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
@@ -12584,63 +12609,24 @@ public class MainActivity extends Activity {
     private interface OnText { void run(String s); }
 
     private void askInput(String title, String hint, String preset, final OnText cb) {
-        final Dialog d = new Dialog(this);
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundDrawable(roundBox(0xFF2F333A, 0, 3));
-        card.setPadding(dp(14), dp(12), dp(14), dp(10));
-
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(13.5f);
-        t.setTextColor(0xFFFFFFFF);
-        card.addView(t, new LinearLayout.LayoutParams(-1, -2));
-
-        final EditText et = new EditText(this);
-        et.setText(preset == null ? "" : preset);
-        et.setHint(hint);
-        et.setTextSize(13f);
-        et.setTextColor(0xFFEDEDED);
-        et.setHintTextColor(0xFF7C858F);
+        final EditText et = darkInput(title, hint, preset == null ? "" : preset);
         et.setSingleLine(false);
         et.setMaxLines(3);
-        et.setBackgroundDrawable(roundBox(0xFF23262B, 0xFF3F4550, 2));
-        et.setPadding(dp(10), dp(8), dp(10), dp(8));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(8);
-        card.addView(et, lp);
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.END);
-        bar.setPadding(0, dp(8), 0, 0);
-        TextView cancel = new TextView(this);
-        cancel.setText("取消");
-        cancel.setTextSize(13f);
-        cancel.setTextColor(0xFF9AA6B2);
-        cancel.setPadding(dp(10), dp(6), dp(10), dp(6));
-        cancel.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { d.dismiss(); }
-        });
-        bar.addView(cancel, new LinearLayout.LayoutParams(-2, -2));
-        TextView ok = new TextView(this);
-        ok.setText("确定");
-        ok.setTextSize(13f);
-        ok.setTextColor(0xFF7B92FF);
-        ok.setPadding(dp(12), dp(6), dp(4), dp(6));
-        ok.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                String s = et.getText() == null ? "" : et.getText().toString();
-                d.dismiss();
-                cb.run(s);
-            }
-        });
-        bar.addView(ok, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-
-        d.setContentView(card, new LinearLayout.LayoutParams(dp(300), -2));
-        d.show();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(10), dp(2), dp(10), dp(2));
+        box.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        new DreamDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int i) {
+                        String s = et.getText() == null ? "" : et.getText().toString();
+                        cb.run(s);
+                    }
+                })
+                .show();
     }
 
     /** ix<0 表示「点页取元素」刚选中的那一个 */
@@ -14308,7 +14294,7 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(14), dp(4), dp(14), dp(4));
         box.addView(in);
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("在页面里找文字")
                 .setView(box)
                 .setPositiveButton("查找", new DialogInterface.OnClickListener() {
@@ -14318,7 +14304,7 @@ public class MainActivity extends Activity {
                         web.findAllAsync(q);
                         logMsg("查找本页：" + q);
                         Toast.makeText(MainActivity.this, "已高亮，继续点「下一个」看下一处", Toast.LENGTH_SHORT).show();
-                        new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                        new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                                 .setTitle(q)
                                 .setItems(new String[]{ "下一个", "上一个", "结束查找" }, new DialogInterface.OnClickListener() {
                                     public void onClick(DialogInterface d2, int w2) {
@@ -14442,7 +14428,7 @@ public class MainActivity extends Activity {
     private void autoRefresh() {
         final String[] items = { "关闭", "每 10 秒", "每 30 秒", "每 1 分钟", "每 5 分钟" };
         final int[] secs = { 0, 10, 30, 60, 300 };
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("自动刷新")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -14649,7 +14635,7 @@ public class MainActivity extends Activity {
                     });
                     row.setOnLongClickListener(new View.OnLongClickListener() {
                         public boolean onLongClick(View v) {
-                            new AlertDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle("删除这一条吗？")
+                            new DreamDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle("删除这一条吗？")
                                     .setPositiveButton("删除", new DialogInterface.OnClickListener() {
                                         public void onClick(DialogInterface dd, int w) {
                                             java.util.ArrayList<String[]> l2 = readList(tab[0] == 0 ? bmPref() : "history");
@@ -14673,7 +14659,7 @@ public class MainActivity extends Activity {
         more.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 final String[] items = { "清空", "保存", "读取", "增加", "排序" };
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog).setItems(items, new DialogInterface.OnClickListener() {
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog).setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int which) {
                         String key = tab[0] == 0 ? bmPref() : "history";
                         if (which == 0) {
@@ -14881,7 +14867,7 @@ public class MainActivity extends Activity {
         } else if (which == 5) {
             globalVarsDialog();
         } else if (which == 2) {
-            new AlertDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle("确定清空所有脚本吗？")
+            new DreamDialog.Builder(MainActivity.this, R.style.ABDialog).setTitle("确定清空所有脚本吗？")
                     .setPositiveButton("清空", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface dd, int w) {
                             steps = new JSONArray();
@@ -15076,7 +15062,7 @@ public class MainActivity extends Activity {
         final JSONObject fo = o;
         final JSONArray fst = st;
         logMsg("已导入脚本包：" + f.getAbsolutePath() + "（" + st.length() + " 条）");
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("脚本已导入")
                 .setMessage("文件：" + fn + "\n脚本条数：" + st.length() + " 条"
                         + (unknownCnt == 0 ? "（类型全部识别）" : "（其中 " + unknownCnt + " 条类型写法不认识，已按原文保留）")
@@ -15313,7 +15299,7 @@ public class MainActivity extends Activity {
             if (added.size() > 6) sb.append(" 等 ").append(added.size()).append(" 个");
             final String loadName = firstScript;
             logMsg("已从脚本包导入 " + added.size() + " 个脚本：" + sb);
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("脚本包已导入")
                     .setMessage("包：" + (nm == null ? "脚本包" : nm) + "\n"
                             + "导入脚本：" + added.size() + " 个（" + sb + "）\n"
@@ -15330,7 +15316,7 @@ public class MainActivity extends Activity {
 
         keep = saveRawFile(raw, nm);
         if (encCnt > 0) {
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("这是加密的脚本包（.zdpk）")
                     .setMessage("包里 " + encCnt + " 个文件都是 .enc2 加密格式，密钥在原版 App 里面，当前版本解不开。\n\n"
                             + "可行的办法：\n1. 在原版「自动浏览器」里打开这个包，把脚本另存成 .zds 再发过来；\n"
@@ -15435,7 +15421,7 @@ public class MainActivity extends Activity {
         final java.util.List<String> names = new ArrayList<String>();
         if (fs != null) for (File f : fs) if (f.getName().endsWith(".zds")) names.add(f.getName());
         if (names.isEmpty()) {
-            new AlertDialog.Builder(this, R.style.ABDialog).setTitle("脚本商城")
+            new DreamDialog.Builder(this, R.style.ABDialog).setTitle("脚本商城")
                     .setMessage("本地还没有脚本。先把脚本「保存」，或从别人分享的脚本包粘贴导入，就会出现在这里。")
                     .setPositiveButton("导入文件", new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface d, int w) { importPickZds(); }
@@ -15446,7 +15432,7 @@ public class MainActivity extends Activity {
                     .setNegativeButton("关闭", null).show();
             return;
         }
-        new AlertDialog.Builder(this, R.style.ABDialog).setTitle("脚本商城 · 本地已保存")
+        new DreamDialog.Builder(this, R.style.ABDialog).setTitle("脚本商城 · 本地已保存")
                 .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         loadScriptFile(names.get(which));
@@ -15779,7 +15765,7 @@ public class MainActivity extends Activity {
               .append(fpDetail(i)).append("\n");
         }
         if (winStore.urls.size() > shown) sb.append("…… 另有 ").append(winStore.urls.size() - shown).append(" 个窗口\n");
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("每窗完整身份包")
                 .setMessage(sb.toString())
                 .setPositiveButton("重刷全部", new DialogInterface.OnClickListener() {
@@ -15990,7 +15976,7 @@ public class MainActivity extends Activity {
         lib.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 final String[] cats = { "全部", "浏览器", "手机系统", "应用内", "桌面端", "其他" };
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("看哪一类标识？")
                         .setItems(cats, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int w) {
@@ -16288,7 +16274,7 @@ public class MainActivity extends Activity {
             return;
         }
         final String[] items = { "修改并另存到我的标识", "复制完整 UA" };
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle(UA_PRESETS[mode][0])
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -16379,7 +16365,7 @@ public class MainActivity extends Activity {
         filter.addView(pill("分类：" + kind, new Runnable() {
             public void run() {
                 final String[] kinds = { "全部", "按钮", "链接", "输入框", "图片", "媒体", "文本" };
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("看哪一类？")
                         .setItems(kinds, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int w) { devContentFilter(all, kinds[w]); }
@@ -16404,7 +16390,7 @@ public class MainActivity extends Activity {
                 if (text.length() > 0) { ops.add("复制文字"); ops.add("生成点击步骤"); }
                 if (url.length() > 0) { ops.add("复制地址"); ops.add("下载"); }
                 if (ops.size() == 0) return;
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle(cut(text.length() == 0 ? url : text, 30))
                         .setItems(ops.toArray(new String[0]), new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int w) {
@@ -16719,7 +16705,7 @@ public class MainActivity extends Activity {
             public void run() {
                 final String[] opts = { "一万条", "十万条", "一百万条", "一亿条（源有限，给多少存多少）" };
                 final int[] vals = { 10000, 100000, 1000000, 100000000 };
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("10 秒极速更新：选择目标条数")
                         .setItems(opts, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int which) {
@@ -16732,14 +16718,14 @@ public class MainActivity extends Activity {
             public void run() {
                 final String[] regions = { "全球全部", "中国 CN", "美国 US", "日本 JP", "新加坡 SG", "韩国 KR", "港台 HK/TW", "欧洲 EU", "其他地区", "仅未识别" };
                 final String[] rcodes = { "ALL", "CN", "US", "JP", "SG", "KR", "HK", "EU", "OTHER", "??" };
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("检测哪个地区的节点？")
                         .setItems(regions, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, final int ri) {
                                 final String region = rcodes[ri];
                                 final String[] opts = { "先测前 1000 条（快）", "测前一万条", "全部检测（耗时长）" };
                                 final int[] vals = { 1000, 10000, 0 };
-                                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                                         .setTitle("检测范围？")
                                         .setItems(opts, new DialogInterface.OnClickListener() {
                                             public void onClick(DialogInterface d2, int which) {
@@ -16914,7 +16900,7 @@ public class MainActivity extends Activity {
                 LinearLayout wrap = new LinearLayout(MainActivity.this);
                 wrap.setOrientation(LinearLayout.VERTICAL);
                 wrap.addView(box, new LinearLayout.LayoutParams(-1, dp(180)));
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("导入自己的节点")
                         .setView(wrap)
                         .setPositiveButton("导入", new DialogInterface.OnClickListener() {
@@ -17271,7 +17257,7 @@ public class MainActivity extends Activity {
                     final String addr = entries.get(i);
                     final String cc = ccs.get(i);
                     final String[] items = { "使用此节点（测速后启用）", "编辑这个节点", "删除这个节点", "复制 IP:端口" };
-                    new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                    new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                             .setTitle(ProxyPool.hostPortOf(addr) + "　" + nodeCountry(addr, cc))
                             .setItems(items, new DialogInterface.OnClickListener() {
                                 public void onClick(DialogInterface dd, int w) {
@@ -17326,7 +17312,7 @@ public class MainActivity extends Activity {
         final String[] acts = mine
                 ? new String[]{ "编辑源地址", "删除自定义源", "复制地址" }
                 : new String[]{ "编辑源地址（转为自定义源）", "复制地址" };
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle(cut(url, 40))
                 .setMessage(body)
                 .setItems(acts, new DialogInterface.OnClickListener() {
@@ -17364,7 +17350,7 @@ public class MainActivity extends Activity {
         tip.setTextColor(0xFF93A0AF);
         wrap.addView(tip);
         wrap.addView(box);
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("编辑源地址")
                 .setView(wrap)
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
@@ -17394,7 +17380,7 @@ public class MainActivity extends Activity {
         tip.setTextColor(0xFF93A0AF);
         wrap.addView(tip);
         wrap.addView(box);
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("编辑节点")
                 .setView(wrap)
                 .setPositiveButton("保存", new DialogInterface.OnClickListener() {
@@ -17575,7 +17561,7 @@ public class MainActivity extends Activity {
         String[] items = new String[list.size() + 1];
         for (int i = 0; i < list.size(); i++) items[i] = list.get(i)[0] + "　(" + Math.min(60, list.get(i)[1].length()) + " 字符)";
         items[list.size()] = "＋ 添加新的标识";
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("我的标识（" + list.size() + " 条）")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -17594,7 +17580,7 @@ public class MainActivity extends Activity {
         if (index < 0 || index >= list.size()) return;
         final String[] item = list.get(index);
         final String[] ops = { "应用", "编辑", "删除" };
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle(item[0])
                 .setItems(ops, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -18225,6 +18211,17 @@ public class MainActivity extends Activity {
         return dir;
     }
 
+    private int dlCatColor(String cat) {
+        if ("应用".equals(cat)) return 0xFF3DDC84;
+        if ("图片".equals(cat)) return 0xFFFFA726;
+        if ("视频".equals(cat)) return 0xFFFF5252;
+        if ("私密空间".equals(cat)) return 0xFF7C6BFF;
+        if ("文档".equals(cat)) return 0xFF42A5F5;
+        if ("压缩包".equals(cat)) return 0xFF9C6BFF;
+        if ("音乐".equals(cat)) return 0xFFEF5350;
+        return 0xFF26C6B7;
+    }
+
     private static String dlCategoryOf(java.io.File f) {
         if (f == null) return "其他";
         java.io.File parent = f.getParentFile();
@@ -18553,9 +18550,8 @@ public class MainActivity extends Activity {
     }
 
     private void downloadOps(final java.io.File f, final Runnable refresh) {
-        java.io.File parent = f.getParentFile();
-        final boolean inPrivate = parent != null && ".private".equals(parent.getName());
-        java.util.ArrayList<String> acts = new java.util.ArrayList<String>();
+        final boolean inPrivate = f.getParentFile() != null && ".private".equals(f.getParentFile().getName());
+        final java.util.ArrayList<String> acts = new java.util.ArrayList<String>();
         acts.add("打开");
         if (!inPrivate) acts.add("分享");
         acts.add("重命名");
@@ -18564,58 +18560,222 @@ public class MainActivity extends Activity {
         acts.add(inPrivate ? "移出私密空间" : "移入私密空间");
         acts.add("复制文件名");
         final String[] items = acts.toArray(new String[0]);
-        new AlertDialog.Builder(this, R.style.ABDialog)
-                .setTitle(f.getName())
-                .setItems(items, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface dd, int which) {
-                        String act = items[which];
-                        if (act.equals("打开")) openDownload(f);
-                        else if (act.equals("分享")) {
-                            try {
-                                android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_SEND);
-                                it.setType(mimeOfName(f.getName().toLowerCase()));
-                                it.putExtra(android.content.Intent.EXTRA_STREAM, ZdsProvider.downloadUri(f.getName()));
-                                it.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                                startActivity(android.content.Intent.createChooser(it, "分享 " + f.getName()));
-                            } catch (Throwable t) {
-                                Toast.makeText(MainActivity.this, "分享失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
-                            }
-                        } else if (act.equals("重命名")) {
-                            final EditText in = darkInput("重命名", "文件名（含后缀）", f.getName());
-                            LinearLayout box = new LinearLayout(MainActivity.this);
-                            box.setOrientation(LinearLayout.VERTICAL);
-                            box.setPadding(dp(14), dp(4), dp(14), dp(4));
-                            box.addView(in);
-                            showDark("重命名", box, "确定", new Runnable() {
-                                public void run() {
-                                    String nm = in.getText().toString().trim();
-                                    if (nm.length() == 0 || nm.contains("/") || nm.contains("..")) {
-                                        Toast.makeText(MainActivity.this, "文件名不合法", Toast.LENGTH_SHORT).show();
-                                        return;
-                                    }
-                                    boolean ok = f.renameTo(new java.io.File(f.getParentFile(), nm));
-                                    Toast.makeText(MainActivity.this, ok ? "已重命名" : "重命名失败（可能重名）", Toast.LENGTH_SHORT).show();
-                                    if (refresh != null) refresh.run();
-                                }
-                            });
-                        } else if (act.equals("删除")) {
-                            showConfirm("删除「" + f.getName() + "」？", new Runnable() {
-                                public void run() {
-                                    boolean ok = f.delete();
-                                    Toast.makeText(MainActivity.this, ok ? "已删除" : "删除失败", Toast.LENGTH_SHORT).show();
-                                    if (refresh != null) refresh.run();
-                                }
-                            });
-                        } else if (act.equals("压缩成 zip")) {
-                            compressToZip(f, refresh);
-                        } else if (act.equals("移入私密空间") || act.equals("移出私密空间")) {
-                            boolean toPrivate = act.equals("移入私密空间");
-                            String msg = moveDownload(f, toPrivate);
-                            Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
-                            if (refresh != null) refresh.run();
-                        } else copyToClip(f.getName());
+
+        final Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(DreamUi.raised(this, 26, true));
+        card.setPadding(dp(14), dp(8), dp(14), dp(12));
+        card.setElevation(dp(14));
+
+        View handle = new View(this);
+        GradientDrawable hg = new GradientDrawable();
+        hg.setColor(0x55FFFFFF);
+        hg.setCornerRadius(dp(3));
+        handle.setBackgroundDrawable(hg);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(38), dp(4));
+        hlp.gravity = Gravity.CENTER_HORIZONTAL;
+        hlp.bottomMargin = dp(8);
+        card.addView(handle, hlp);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(2), 0, dp(2), dp(4));
+
+        String ext = "FILE";
+        String nm = f.getName();
+        int dot = nm.lastIndexOf('.');
+        if (dot > 0 && dot < nm.length() - 1) ext = nm.substring(dot + 1).toUpperCase(Locale.ROOT);
+        TextView icon = UiKit.text(this, ext.length() > 4 ? ext.substring(0, 4) : ext,
+                9.5f, 0xFFFFFFFF);
+        icon.setTypeface(icon.getTypeface(), android.graphics.Typeface.BOLD);
+        icon.setGravity(Gravity.CENTER);
+        GradientDrawable ig = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{darken(dlCatColor(dlCategoryOf(f)), 0.05f),
+                        darken(dlCatColor(dlCategoryOf(f)), 0.30f)});
+        ig.setCornerRadius(dp(12));
+        icon.setBackgroundDrawable(ig);
+        head.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(11), 0, 0, 0);
+        TextView t = UiKit.text(this, nm, 15.5f, UiTheme.pack().text);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        titles.addView(t, new LinearLayout.LayoutParams(-1, -2));
+        String sub = fmtSize(f.length()) + "  ·  " + dlCategoryOf(f) + "  ·  "
+                + new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date(f.lastModified()));
+        TextView st = UiKit.text(this, sub, 10.5f, UiTheme.pack().textDim);
+        st.setPadding(0, dp(3), 0, 0);
+        titles.addView(st, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView sec = UiKit.text(this, "FILE  ·  ACTIONS", 9f, UiTheme.pack().accent);
+        sec.setTypeface(sec.getTypeface(), android.graphics.Typeface.BOLD);
+        try { sec.setLetterSpacing(0.16f); } catch (Throwable ignored) { }
+        sec.setPadding(dp(2), dp(14), dp(2), dp(7));
+        card.addView(sec, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int j = i; j < Math.min(i + 2, items.length); j++) {
+                final String act = items[j];
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.HORIZONTAL);
+                tile.setGravity(Gravity.CENTER_VERTICAL);
+                tile.setPadding(dp(11), 0, dp(9), 0);
+                tile.setBackgroundDrawable(UiKit.ghost(this, 15));
+                tile.setMinimumHeight(dp(54));
+
+                TextView glyph = UiKit.text(this, dlActionGlyph(act), 16f,
+                        act.equals("删除") ? 0xFFFF8A80 : UiTheme.pack().accent);
+                glyph.setGravity(Gravity.CENTER);
+                tile.addView(glyph, new LinearLayout.LayoutParams(dp(28), dp(38)));
+
+                LinearLayout tx = new LinearLayout(this);
+                tx.setOrientation(LinearLayout.VERTICAL);
+                TextView a = UiKit.text(this, act, 13f,
+                        act.equals("删除") ? 0xFFFF8A80 : UiTheme.pack().text);
+                a.setSingleLine(true);
+                a.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tx.addView(a, new LinearLayout.LayoutParams(-1, -2));
+                TextView hint = UiKit.text(this, dlActionHint(act), 9.5f, UiTheme.pack().textDim);
+                hint.setSingleLine(true);
+                hint.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                hint.setPadding(0, dp(2), 0, 0);
+                tx.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+                tile.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                tile.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        d.dismiss();
+                        runDownloadAction(f, act, refresh);
                     }
-                }).show();
+                });
+                tile.setOnTouchListener(new UiKit.DepthTouchListener(0.97f));
+
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+                if (j > i) tlp.leftMargin = dp(8);
+                row.addView(tile, tlp);
+            }
+            if ((items.length - i) == 1) {
+                View pad = new View(this);
+                LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+                plp.leftMargin = dp(8);
+                row.addView(pad, plp);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) rlp.topMargin = dp(8);
+            grid.addView(row, rlp);
+        }
+        card.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView cancel = DreamUi.button(this, "取消", 2, new Runnable() {
+            public void run() { d.dismiss(); }
+        });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(46));
+        clp.topMargin = dp(12);
+        card.addView(cancel, clp);
+
+        int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.94f);
+        d.setContentView(card, new LinearLayout.LayoutParams(width, -2));
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.gravity = Gravity.BOTTOM;
+            lp.dimAmount = 0.58f;
+            lp.y = dp(12);
+            w.setAttributes(lp);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        d.show();
+        Window w2 = d.getWindow();
+        if (w2 != null) {
+            w2.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            w2.setGravity(Gravity.BOTTOM);
+        }
+    }
+
+    private void runDownloadAction(final java.io.File f, String act, final Runnable refresh) {
+        if (act.equals("打开")) openDownload(f);
+        else if (act.equals("分享")) {
+            try {
+                android.content.Intent it = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                it.setType(mimeOfName(f.getName().toLowerCase()));
+                it.putExtra(android.content.Intent.EXTRA_STREAM, ZdsProvider.downloadUri(f.getName()));
+                it.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(android.content.Intent.createChooser(it, "分享 " + f.getName()));
+            } catch (Throwable t) {
+                Toast.makeText(MainActivity.this, "分享失败：" + t.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        } else if (act.equals("重命名")) {
+            final EditText in = darkInput("重命名", "文件名（含后缀）", f.getName());
+            LinearLayout box = new LinearLayout(MainActivity.this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(14), dp(4), dp(14), dp(4));
+            box.addView(in);
+            showDark("重命名", box, "确定", new Runnable() {
+                public void run() {
+                    String nm = in.getText().toString().trim();
+                    if (nm.length() == 0 || nm.contains("/") || nm.contains("..")) {
+                        Toast.makeText(MainActivity.this, "文件名不合法", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    boolean ok = f.renameTo(new java.io.File(f.getParentFile(), nm));
+                    Toast.makeText(MainActivity.this, ok ? "已重命名" : "重命名失败（可能重名）", Toast.LENGTH_SHORT).show();
+                    if (refresh != null) refresh.run();
+                }
+            });
+        } else if (act.equals("删除")) {
+            showConfirm("删除「" + f.getName() + "」？", new Runnable() {
+                public void run() {
+                    boolean ok = f.delete();
+                    Toast.makeText(MainActivity.this, ok ? "已删除" : "删除失败", Toast.LENGTH_SHORT).show();
+                    if (refresh != null) refresh.run();
+                }
+            });
+        } else if (act.equals("压缩成 zip")) {
+            compressToZip(f, refresh);
+        } else if (act.equals("移入私密空间") || act.equals("移出私密空间")) {
+            boolean toPrivate = act.equals("移入私密空间");
+            String msg = moveDownload(f, toPrivate);
+            Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show();
+            if (refresh != null) refresh.run();
+        } else {
+            copyToClip(f.getName());
+        }
+    }
+
+    private String dlActionGlyph(String act) {
+        if (act.equals("打开")) return "↗";
+        if (act.equals("分享")) return "⇪";
+        if (act.equals("重命名")) return "✎";
+        if (act.equals("删除")) return "⌫";
+        if (act.equals("压缩成 zip")) return "▣";
+        if (act.equals("移入私密空间")) return "⌾";
+        if (act.equals("移出私密空间")) return "◎";
+        return "≡";
+    }
+
+    private String dlActionHint(String act) {
+        if (act.equals("打开")) return "用默认应用";
+        if (act.equals("分享")) return "发给其他应用";
+        if (act.equals("重命名")) return "只改文件名";
+        if (act.equals("删除")) return "从磁盘移除";
+        if (act.equals("压缩成 zip")) return "打包当前文件";
+        if (act.equals("移入私密空间")) return "从普通分类隐藏";
+        if (act.equals("移出私密空间")) return "回到普通分类";
+        return "写入剪贴板";
     }
 
     /** 私密空间是下载目录下的隐藏文件夹，不出现在普通分类里 */
@@ -18671,7 +18831,7 @@ public class MainActivity extends Activity {
     }
 
     private void showConfirm(String msg, final Runnable onYes) {
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setMessage(msg)
                 .setPositiveButton("确定", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) { onYes.run(); }
@@ -18964,7 +19124,7 @@ public class MainActivity extends Activity {
         final String[] names = new String[arr.length() + 1];
         names[0] = "＋ 新增片段";
         for (int i = 0; i < arr.length(); i++) names[i + 1] = arr.optJSONObject(i).optString("name");
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("JS 片段库")
                 .setItems(names, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int which) {
@@ -18972,7 +19132,7 @@ public class MainActivity extends Activity {
                         final int idx = which - 1;
                         final JSONObject o = arr.optJSONObject(idx);
                         final String[] ops = { "运行", "编辑", "删除", "复制代码" };
-                        new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                        new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                                 .setTitle(o.optString("name"))
                                 .setItems(ops, new DialogInterface.OnClickListener() {
                                     public void onClick(DialogInterface d2, int w2) {
@@ -19204,7 +19364,7 @@ public class MainActivity extends Activity {
             }
             final String[] items = new String[a.length()];
             for (int i = 0; i < a.length(); i++) items[i] = cut(a.optString(i), 40);
-            new AlertDialog.Builder(this, R.style.ABDialog)
+            new DreamDialog.Builder(this, R.style.ABDialog)
                     .setTitle("命令历史（点选回填）")
                     .setItems(items, new DialogInterface.OnClickListener() {
                         public void onClick(DialogInterface dd, int which) { in.setText(a.optString(which)); }
@@ -19386,7 +19546,7 @@ public class MainActivity extends Activity {
 
     private void devResources() {
         final String[] kinds = { "全部", "图片", "脚本", "样式", "链接", "媒体", "其他" };
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("看哪类资源？")
                 .setItems(kinds, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int which) { devResourceList(kinds[which]); }
@@ -19492,7 +19652,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 final String[] items = urls.toArray(new String[0]);
-                new AlertDialog.Builder(MainActivity.this, R.style.ABDialog)
+                new DreamDialog.Builder(MainActivity.this, R.style.ABDialog)
                         .setTitle("重放哪条？（带本站 UA 与 Cookie）")
                         .setItems(items, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface dd, int which) { devReplay(urls.get(which)); }
@@ -19671,7 +19831,7 @@ public class MainActivity extends Activity {
             if (pm.length() == 0 && o != null) pm = o.optString("text_clicked");
             items[i] = (i + 1) + ". " + ty + (pm.length() == 0 ? "" : "  " + cut(pm, 18));
         }
-        new AlertDialog.Builder(this, R.style.ABDialog)
+        new DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("试跑哪一步？（只跑这一步，跑完即停）")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface dd, int which) { testStep(which); }
@@ -19769,7 +19929,11 @@ public class MainActivity extends Activity {
         LinearLayout contentBox = new LinearLayout(this);
         contentBox.setOrientation(LinearLayout.VERTICAL);
         contentBox.setPadding(dp(4), dp(8), dp(4), dp(6));
-        contentBox.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        DreamDialog.MaxHeightScrollView csv = new DreamDialog.MaxHeightScrollView(this,
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.50f));
+        csv.setVerticalScrollBarEnabled(false);
+        csv.addView(content, new LinearLayout.LayoutParams(-1, -2));
+        contentBox.addView(csv, new LinearLayout.LayoutParams(-1, -2));
         card.addView(contentBox, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout footer = new LinearLayout(this);

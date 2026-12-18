@@ -113,6 +113,28 @@ else
   cat /tmp/ab_dup.log | sed 's/^/    /'; FAIL=1
 fi
 
+# 3.7 系统原生弹窗零残留（4.20.2 起全部走 DreamDialog）
+BADAD=$(grep -rn 'AlertDialog' src/com/vmb/auto/*.java | grep -v 'DreamDialog.java' | grep -v '^\s*//' || true)
+if [ -n "$BADAD" ]; then
+  note "[3.7] ✗ 仍有系统原生 AlertDialog："
+  note "$BADAD" | sed 's/^/      /'
+  FAIL=1
+else
+  note "[3.7] 原生 AlertDialog 零残留，统一 DreamDialog"
+fi
+DDC=$(grep -c 'DreamDialog.Builder' src/com/vmb/auto/MainActivity.java src/com/vmb/auto/FileViewerActivity.java src/com/vmb/auto/StepDialog.java src/com/vmb/auto/UpdateChecker.java | awk -F: '{s+=$2} END{print s+0}')
+note "      统一弹窗调用 $DDC 处"
+
+# 3.8 弹层必须限高滚动，防止最后一项被圆角裁掉
+for pair in "showDark:MaxHeightScrollView" "showDark3:MaxHeightScrollView" "downloadOps:DreamUi.raised"; do
+  FN=${pair%%:*}; MARK=${pair#*:}
+  if awk "/private .*${FN}\(/{f=1} f{print} f&&/^    }/{exit}" src/com/vmb/auto/MainActivity.java | grep -q "$MARK"; then
+    note "      ✓ $FN 具备限高/统一弹层"
+  else
+    note "      ✗ $FN 缺少 $MARK"; FAIL=1
+  fi
+done
+
 # ---------- 4) 编译 ----------
 note "[4] 编译："
 if bash build.sh > /tmp/ab_build.log 2>&1; then

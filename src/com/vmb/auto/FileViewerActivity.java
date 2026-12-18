@@ -316,7 +316,7 @@ public class FileViewerActivity extends Activity {
     }
 
     private void askOpenInBrowser(final File html) {
-        new android.app.AlertDialog.Builder(this, R.style.ABDialog)
+        new com.vmb.auto.ui.DreamDialog.Builder(this, R.style.ABDialog)
                 .setTitle("已解压")
                 .setMessage(html.getName() + " 已解压到：\n" + html.getAbsolutePath() + "\n\n现在用浏览器打开它吗？")
                 .setPositiveButton("用浏览器打开", new android.content.DialogInterface.OnClickListener() {
