@@ -135,6 +135,62 @@ for pair in "showDark:MaxHeightScrollView" "showDark3:MaxHeightScrollView" "down
   fi
 done
 
+
+# 3.9 定位链路完整性（4.21.0 起「定位」必须是一条完整链路，本项防残缺）
+note "[3.9] 定位链路校验："
+CHK_CITY=$(grep -c '^            "' src/com/vmb/auto/ui/CityGeo.java || echo 0)
+[ "$CHK_CITY" -ge 300 ] && note "    ✓ 离线城市库 $CHK_CITY 条（≥300）" || { note "    ✗ 离线城市库只有 $CHK_CITY 条"; FAIL=1; }
+for pair in \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static void locate(final Activity a" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static int permissionState(Activity a)" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static boolean serviceEnabled(Context c)" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static void openLocationSettings(Context c)" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static void openAppSettings(Context c)" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:public static double[] webGeoPoint(Context c)" \
+  "src/com/vmb/auto/ui/LocalThemeEngine.java:private static Location bestLastKnown(LocationManager lm)" \
+  "src/com/vmb/auto/ui/CityGeo.java:public static City nearest(double lat, double lon)" \
+  "src/com/vmb/auto/ui/CityGeo.java:public static String provinceOf(String city)" \
+  "src/com/vmb/auto/ui/LocatePage.java:public static View build(Activity a, Host host" \
+  "src/com/vmb/auto/MainActivity.java:onGeolocationPermissionsShowPrompt" \
+  "src/com/vmb/auto/MainActivity.java:private void applyGeoOverride(WebView v)" \
+  "src/com/vmb/auto/MainActivity.java:if (locateLayer != null) { closeLocatePage(); return; }" \
+  "src/com/vmb/auto/ui/UiTheme.java:LocalThemeEngine.migrate(c)" ; do
+  LF=${pair%%:*}; LK=${pair#*:}
+  if grep -qF "$LK" "$LF"; then note "    ✓ $(basename $LF)：$LK"; else note "    ✗ $LF 缺少「$LK」"; FAIL=1; fi
+done
+FAM=$(grep -c 'public static ThemePack ' src/com/vmb/auto/ui/ThemePack.java)
+[ "$FAM" -ge 16 ] && note "    ✓ 纹样族方法 $FAM 个" || { note "    ✗ 纹样族方法只有 $FAM 个"; FAIL=1; }
+grep -q 'ACCESS_FINE_LOCATION' AndroidManifest.xml && grep -q 'ACCESS_COARSE_LOCATION' AndroidManifest.xml \
+  && note "    ✓ 定位权限已声明" || { note "    ✗ manifest 缺定位权限"; FAIL=1; }
+grep -q 'setGeolocationEnabled(true)' src/com/vmb/auto/MainActivity.java \
+  && note "    ✓ WebView 网页定位已开启" || { note "    ✗ 没有 setGeolocationEnabled(true)"; FAIL=1; }
+# 坐标不许进日志：logMsg 行里出现经纬度拼接即视为泄漏
+if grep -n 'logMsg([^;]*\(lat\|lon\)' src/com/vmb/auto/MainActivity.java >/dev/null 2>&1; then
+  note "    ! logMsg 里出现 lat/lon 字样，逐处确认没有打印真实坐标"
+else
+  note "    ✓ 日志里没有坐标输出"
+fi
+
+# 3.10 真全屏必须随时可退出、随时能开工具；不能再只靠系统手势区的顶/底热区
+note "[3.10] 全屏退出与工具可用性："
+for pair in \
+  "res/layout/activity_main.xml:@+id/fs_dock" \
+  "res/layout/activity_main.xml:@+id/fs_exit" \
+  "res/layout/activity_main.xml:@+id/fs_tools" \
+  "src/com/vmb/auto/MainActivity.java:private void setupFullscreenDock()" \
+  "src/com/vmb/auto/MainActivity.java:private void syncFullscreenDock()" \
+  "src/com/vmb/auto/MainActivity.java:private void exitFullscreen()" \
+  "src/com/vmb/auto/MainActivity.java:private void fullscreenTools()" \
+  "src/com/vmb/auto/MainActivity.java:if (fullscreenOn) { exitFullscreen(); return; }" ; do
+  FF=${pair%%:*}; FK=${pair#*:}
+  if grep -qF "$FK" "$FF"; then note "    ✓ $(basename $FF)：$FK"; else note "    ✗ $FF 缺少「$FK」"; FAIL=1; fi
+done
+if awk '/private void applyImmersiveChrome\(boolean on\)/{f=1} f{print} f&&/^    }/{exit}' src/com/vmb/auto/MainActivity.java | grep -q 'syncFullscreenDock()'; then
+  note "    ✓ 浏览器栏收起时同步显示全屏控制"
+else
+  note "    ✗ applyImmersiveChrome 没有同步全屏控制"; FAIL=1
+fi
+
 # ---------- 4) 编译 ----------
 note "[4] 编译："
 if bash build.sh > /tmp/ab_build.log 2>&1; then

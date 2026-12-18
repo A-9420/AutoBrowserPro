@@ -19,10 +19,10 @@ public final class UiTheme {
             DisplayMetrics dm = c.getResources().getDisplayMetrics();
             density = dm.density <= 0 ? 3f : dm.density;
             widthPx = dm.widthPixels;
-            SharedPreferences sp = c.getSharedPreferences("ab_ui", 0);
-            String city = sp.getString("local_city", "");
-            String province = sp.getString("local_province", "");
-            if (city.length() > 0) pack = ThemePack.forCity(city, province);
+            /* 4.21 起主题只认 ab_geo 里的完整定位记录；旧版 local_city 自动迁移一次 */
+            LocalThemeEngine.migrate(c);
+            LocalThemeEngine.Fix fix = LocalThemeEngine.loadFix(c);
+            if (fix.valid()) pack = ThemePack.forCity(fix.city, fix.province, fix.district);
         } catch (Throwable ignored) { }
     }
 

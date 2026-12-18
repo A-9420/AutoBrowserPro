@@ -26,3 +26,12 @@ src/com/vmb/auto/ui/UiList.java	public UiList search(String hint, Query q)
 src/com/vmb/auto/ui/UiDialog.java	public static Dialog show(Context c, String title, View content
 src/com/vmb/auto/ui/UiToolbar.java	public UiToolbar subtitle(String s)
 src/com/vmb/auto/ui/LocalThemeEngine.java	public static void locate(final Activity a, final Callback cb)
+src/com/vmb/auto/ui/LocalThemeEngine.java	public static void locate(final Activity a
+src/com/vmb/auto/ui/LocalThemeEngine.java	public static int permissionState(Activity a)
+src/com/vmb/auto/ui/LocalThemeEngine.java	public static void openLocationSettings(Context c)
+src/com/vmb/auto/ui/LocalThemeEngine.java	public static double[] webGeoPoint(Context c)
+src/com/vmb/auto/ui/CityGeo.java	public static City nearest(double lat, double lon)
+src/com/vmb/auto/ui/LocatePage.java	public static View build(Activity a, Host host
+src/com/vmb/auto/ui/ThemePack.java	public static ThemePack forCity(String city, String province, String district)
+src/com/vmb/auto/MainActivity.java	onGeolocationPermissionsShowPrompt
+src/com/vmb/auto/MainActivity.java	private void applyGeoOverride(WebView v)
