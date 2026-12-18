@@ -228,6 +228,9 @@ public class MainActivity extends Activity {
     private static boolean autoTrans = false;
     /* 原版 3.4.1 设置项补齐后的运行态开关 */
     private boolean nightMode = false;
+    private boolean fullscreenOn = false;
+    private boolean chromeHidden = false;
+    private int barHideToken = 0;
     private boolean freezeBg = true;   /* 后台空闲窗口暂停渲染/定时器，跑脚本的窗口不冻结 */
     private volatile boolean dlWatchAlive = true;   /* 4.14.95：Activity 销毁后停止下载观察线程 */
     private boolean gestureOn = true;
@@ -327,10 +330,10 @@ public class MainActivity extends Activity {
         String u = esc(url);
         return "\n<!-- ab-bookmark-begin -->" + t + "<!-- ab-bookmark-end -->\n"
                 + "<div class=\"ab-bm-tile\" onclick=\"location.href='" + u + "'\" style=\"display:block;margin:10px 14px;padding:14px 16px;"
-                + "background:linear-gradient(135deg,#2b3a67,#1d2640);border:1px solid #3d4f86;border-radius:12px;"
-                + "color:#e8edff;font-size:15px;line-height:1.4;text-align:center;\">"
+                + "background:linear-gradient(135deg,rgba(91,231,255,.16),rgba(255,91,184,.10));border:1px solid rgba(91,231,255,.5);border-radius:12px;"
+                + "color:#eaf6ff;font-size:13px;line-height:1.35;text-align:left;\">"
                 + "<div style=\"font-weight:600\">★ " + t + "</div>"
-                + "<div style=\"font-size:11px;color:#a3b3e0;margin-top:4px\">" + u + "</div></div>\n";
+                + "<div style=\"font-size:10px;color:#8fa3c4;margin-top:3px\">" + u + "</div></div>\n";
     }
 
     private String esc(String x) {
@@ -524,6 +527,9 @@ public class MainActivity extends Activity {
         forbidRedirect = p.getBoolean("forbid_redirect", false);
         cookieIsolation = p.getBoolean("cookie_iso", true);
         warmMax = Math.max(0, p.getInt("warm_max", 3));
+        fullscreenOn = p.getBoolean("full_screen", false);
+        applyFullscreen(fullscreenOn);
+        applyImmersiveChrome(fullscreenOn);
         /* loadWinCookieJars() 必须等窗口恢复后再调用：先加载会把 N 个容器塞进空窗口数组，
            随后 winStore.ensure() 按 1 个窗口截断，历史登录态全丢。 */
     }
@@ -595,6 +601,7 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
         migrateFailStop();
         loadRuntimeSettings();
+        wireChromeHotspots();
         try {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -636,10 +643,10 @@ public class MainActivity extends Activity {
         try {
             View topBar = findViewById(R.id.top_bar);
             View bottomBar = findViewById(R.id.bottom_bar);
-            if (topBar != null) topBar.setBackgroundDrawable(UiKit.glass(this, 20, true));
-            if (bottomBar != null) bottomBar.setBackgroundDrawable(UiKit.glass(this, 22, true));
+            if (topBar != null) topBar.setBackgroundResource(R.drawable.ui_glass_top);
+            if (bottomBar != null) bottomBar.setBackgroundResource(R.drawable.ui_glass_bottom);
             if (urlBar != null) {
-                urlBar.setBackgroundDrawable(UiKit.input(this));
+                urlBar.setBackgroundResource(R.drawable.ui_glass_url);
                 urlBar.setTextColor(UiTheme.pack().text);
                 urlBar.setHintTextColor(UiTheme.pack().textFaint);
             }
@@ -748,8 +755,8 @@ public class MainActivity extends Activity {
         plp.width = panelW();
         if (plp instanceof android.widget.FrameLayout.LayoutParams) {
             android.widget.FrameLayout.LayoutParams flp = (android.widget.FrameLayout.LayoutParams) plp;
-            flp.topMargin = dp(46);
-            flp.bottomMargin = dp(74);
+            flp.topMargin = dp(44);
+            flp.bottomMargin = dp(58);
         }
         panel.setLayoutParams(plp);
         panel.setTranslationX(getResources().getDisplayMetrics().widthPixels);
@@ -778,6 +785,103 @@ public class MainActivity extends Activity {
         ui.postDelayed(new Runnable() {
             public void run() { maybeShowThemeIntro(); }
         }, 1600);
+    }
+
+    private void wireChromeHotspots() {
+        View ht = findViewById(R.id.top_hot);
+        View hb = findViewById(R.id.bottom_hot);
+        if (ht != null) ht.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { showChromeBars(); }
+        });
+        if (hb != null) hb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { showChromeBars(); }
+        });
+    }
+
+    /** 真全屏时浏览器顶/底栏自动收起，屏幕顶/底 14dp 热区轻点唤出，6 秒后再次收起 */
+    private void applyImmersiveChrome(boolean on) {
+        View top = findViewById(R.id.top_bar);
+        View bottom = findViewById(R.id.bottom_bar);
+        View ht = findViewById(R.id.top_hot);
+        View hb = findViewById(R.id.bottom_hot);
+        View page = findViewById(R.id.page_host);
+        barHideToken++;
+        if (top == null || bottom == null || page == null) return;
+        if (!on) {
+            top.setVisibility(View.VISIBLE);
+            bottom.setVisibility(View.VISIBLE);
+            if (ht != null) ht.setVisibility(View.GONE);
+            if (hb != null) hb.setVisibility(View.GONE);
+            page.setPadding(dp(6), dp(54), dp(6), dp(60));
+            chromeHidden = false;
+            return;
+        }
+        top.setVisibility(View.GONE);
+        bottom.setVisibility(View.GONE);
+        if (ht != null) ht.setVisibility(View.VISIBLE);
+        if (hb != null) hb.setVisibility(View.VISIBLE);
+        page.setPadding(dp(6), dp(2), dp(6), dp(2));
+        chromeHidden = true;
+    }
+
+    private void scheduleChromeHide() {
+        if (!fullscreenOn) return;
+        final int my = ++barHideToken;
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                if (!fullscreenOn || my != barHideToken) return;
+                if (urlBar != null && urlBar.hasFocus()) {
+                    ui.postDelayed(this, 2500);
+                    return;
+                }
+                applyImmersiveChrome(true);
+            }
+        }, 6000);
+    }
+
+    private void showChromeBars() {
+        if (!fullscreenOn) return;
+        View top = findViewById(R.id.top_bar);
+        View bottom = findViewById(R.id.bottom_bar);
+        View ht = findViewById(R.id.top_hot);
+        View hb = findViewById(R.id.bottom_hot);
+        View page = findViewById(R.id.page_host);
+        if (top == null || bottom == null || page == null) return;
+        top.setVisibility(View.VISIBLE);
+        bottom.setVisibility(View.VISIBLE);
+        if (ht != null) ht.setVisibility(View.GONE);
+        if (hb != null) hb.setVisibility(View.GONE);
+        page.setPadding(dp(6), dp(54), dp(6), dp(60));
+        chromeHidden = false;
+        scheduleChromeHide();
+    }
+
+    /** 4.20.0：真全屏——状态栏 + 导航栏一起隐藏，并保持沉浸式；不是只加一个 FLAG_FULLSCREEN */
+    private void applyFullscreen(boolean on) {
+        try {
+            Window win = getWindow();
+            if (win == null) return;
+            View decor = win.getDecorView();
+            if (on) {
+                win.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                int flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+                decor.setSystemUiVisibility(flags);
+            } else {
+                win.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && fullscreenOn) applyFullscreen(true);
     }
 
     @Override
@@ -4811,6 +4915,30 @@ public class MainActivity extends Activity {
                     + " before=" + cut(s.optString("before", ""), 20) + " after=" + cut(s.optString("after", ""), 20), false);
         }
 
+        /* 4.20.0：输入框提交的「高级模式」可直接在本步内识别验证码。
+           先认码写进指定输入框，再执行本步的填值/提交，不用再单独加一个验证码步骤。 */
+        if (ScriptStore.T_SUBMIT.equals(type) && s.optBoolean("cap_inline", false)) {
+            stepPending = false;
+            paused = true;
+            capAttempt = 0;
+            final int capIdx = Math.max(1, s.optInt("cap_input_index", 3));
+            final JSONObject sub = s;
+            logMsg("（输入框提交）本步联动验证码：先识别第 " + capIdx + " 个输入框");
+            solveCaptcha(s, capIdx, new Runnable() {
+                public void run() {
+                    if (self == null || !self.running) return;
+                    enterCtx(self);
+                    try {
+                        logMsg("（输入框提交）验证码就绪，继续填值与提交");
+                        execSubmitJs(sub);
+                    } finally {
+                        leaveCtx(self);
+                    }
+                }
+            });
+            return;
+        }
+
         if (ScriptStore.T_RELOAD.equals(type)) {
             waitingPage = true;
             stepPending = true;
@@ -5249,15 +5377,44 @@ public class MainActivity extends Activity {
 
     /** 验证码：按「识别条件」自动识别并写入输入框，识别不出来才退回到手动浮条 */
     private String capSrcBefore = "";
+    /** 本步验证码写完后要接的动作；为空表示验证码单步，写完就推进下一步 */
+    private Runnable capAfter = null;
+
+    private void execSubmitJs(final JSONObject s) {
+        final RunCtx self = activeCtx;
+        final int my = ++token;
+        stepPending = true;
+        web.evaluateJavascript(Js.stepCode(s, uiFlag("form_submit", true)), null);
+        ui.postDelayed(new Runnable() {
+            public void run() {
+                if (self != null && self.running && stepPending && token == my) {
+                    stepPending = false;
+                    logMsg("〔窗口" + (self.win + 1) + "〕⏱ 这一步超时，已跳过");
+                    advance(self);
+                }
+            }
+        }, 30000);
+    }
+
+    private void finishCaptchaAdvance() {
+        Runnable next = capAfter;
+        capAfter = null;
+        if (next != null) next.run(); else advance();
+    }
+
+    private void solveCaptcha(final JSONObject s, final int fillIdx) {
+        solveCaptcha(s, fillIdx, null);
+    }
 
     /** 点「换一张」后等图片 src 真的变了再重认，最多等 8×300ms，避免认到旧图 */
-    private void solveCaptcha(final JSONObject s, final int fillIdx) {
+    private void solveCaptcha(final JSONObject s, final int fillIdx, final Runnable after) {
+        capAfter = after;
         final RunCtx self = activeCtx;
         final String mode = s.optString("cap_mode", "0");
         final String rule = s.optString("cap_rule", "").trim();
         final String api = s.optString("cap_api", "").trim();
         final String key = s.optString("cap_key", "").trim();
-        final String anchorTxt = s.optString("text_behind", "").trim();
+        final String anchorTxt = s.optString("cap_anchor", s.optString("text_behind", "")).trim();
         final String uaSnap = web.getSettings().getUserAgentString();
         final String refSnap = curUrl == null ? "" : curUrl;
         String js = "(function(){try{var res={img:'',txt:'',src:'',w:0,h:0};"
@@ -5475,7 +5632,7 @@ public class MainActivity extends Activity {
                                             }
                                         }
                                     }, 1200);
-                                    advance();
+                                    finishCaptchaAdvance();
                                 } finally {
                                     leaveCtx(self);
                                 }
@@ -6223,10 +6380,10 @@ public class MainActivity extends Activity {
                 String code = et.getText().toString().trim();
                 paused = false;
                 hideCaptchaBar();
-                if (code.length() == 0) { logMsg("（验证码留空，跳过）"); advance(); return; }
+                if (code.length() == 0) { logMsg("（验证码留空，跳过）"); finishCaptchaAdvance(); return; }
                 web.evaluateJavascript("window.__AB_fill(" + idx + "," + JSONObject.quote(code) + ");", null);
                 logMsg("（验证码「" + code + "」已自动写入第 " + idx + " 个输入框）");
-                advance();
+                finishCaptchaAdvance();
             }
         });
         skip.setOnClickListener(new View.OnClickListener() {
@@ -6239,7 +6396,7 @@ public class MainActivity extends Activity {
                         c.paused = false;
                         hideCaptchaBar();
                         logMsg("（验证码跳过）");
-                        advance();
+                        finishCaptchaAdvance();
                     } finally { leaveCtx(c); }
                 } else {
                     hideCaptchaBar();
@@ -7504,7 +7661,7 @@ public class MainActivity extends Activity {
     private static final String[][] SET_TAB = {
             { "屏幕常亮", "执行脚本时保持亮屏，不会中途锁屏", "keep_on", "sw", "常用" },
             { "载入图片", "关闭可省流量，个别网页会显示不全", "load_image", "swT", "常用" },
-            { "全屏显示", "隐藏状态栏，网页显示区域更大", "full_screen", "sw", "常用" },
+            { "全屏显示", "真全屏：状态栏和导航栏一起隐藏，上滑临时唤出", "full_screen", "sw", "常用" },
             { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
             { "某步失败就停止", "默认开启：哪一步失败就在原地标红，并立即停在当前步，后面的步骤不再执行", "fail_stop", "swT", "常用" },
@@ -7554,10 +7711,10 @@ public class MainActivity extends Activity {
         try {
             View topBar = findViewById(R.id.top_bar);
             View bottomBar = findViewById(R.id.bottom_bar);
-            if (topBar != null) topBar.setBackgroundDrawable(UiKit.glass(this, 20, true));
-            if (bottomBar != null) bottomBar.setBackgroundDrawable(UiKit.glass(this, 22, true));
+            if (topBar != null) topBar.setBackgroundResource(R.drawable.ui_glass_top);
+            if (bottomBar != null) bottomBar.setBackgroundResource(R.drawable.ui_glass_bottom);
             if (urlBar != null) {
-                urlBar.setBackgroundDrawable(UiKit.input(this));
+                urlBar.setBackgroundResource(R.drawable.ui_glass_url);
                 urlBar.setTextColor(UiTheme.pack().text);
                 urlBar.setHintTextColor(UiTheme.pack().textFaint);
             }
@@ -7773,7 +7930,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.19.3 · " + UiTheme.pack().title());
+        top.subtitle("4.20.0 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -8184,8 +8341,11 @@ public class MainActivity extends Activity {
             } else if ("leave_mode".equals(key)) {
                 Toast.makeText(this, on ? "离开模式已开启：主界面 5 分钟无操作自动收起" : "离开模式已关闭", Toast.LENGTH_SHORT).show();
             } else if ("full_screen".equals(key)) {
-                if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                fullscreenOn = on;
+                applyFullscreen(on);
+                applyImmersiveChrome(on);
+                Toast.makeText(this, on ? "已开启真全屏：状态栏、导航栏和浏览器上下栏自动收起，点屏幕顶/底边缘唤出"
+                        : "已退出全屏，状态栏和导航栏恢复", Toast.LENGTH_SHORT).show();
             } else if ("fast_cache".equals(key)) {
                 fastCache = on;
                 if (running) {
@@ -12861,45 +13021,106 @@ public class MainActivity extends Activity {
         darkDialog("编辑日志", wrap, new String[]{"取消", "保存"}, acts);
     }
 
-    /** 单条日志的操作菜单 */
+    /** 单条日志的操作菜单：底部科幻抽屉，完整显示正文，不再用四个大块按钮盖住文字 */
     private void showLogOps(final int ix, final String line, final Runnable after) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        TextView sub = UiKit.text(this, cut(line, 110), 11.5f, UiTheme.pack().textDim);
-        sub.setLineSpacing(dp(2), 1f);
-        sub.setPadding(dp(2), 0, dp(2), dp(8));
-        box.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        final Dialog dlg = new Dialog(this);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackgroundDrawable(DreamUi.raised(this, 24, true));
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
 
-        String[] items = {"复制这一条", "编辑这一条", "删除这一条", "再复制一份到末尾"};
-        for (int i = 0; i < items.length; i++) {
-            final int k = i;
-            TextView it = DreamUi.button(this, items[i], k == 2 ? 3 : 1, new Runnable() {
-                public void run() {
-                    if (k == 0) {
-                        copyToClip(line);
-                    } else if (k == 1) {
-                        showLogEdit(ix, line, after);
-                    } else if (k == 2) {
-                        java.util.List<String> ls = logLines();
-                        if (ix >= 0 && ix < ls.size()) ls.remove(ix);
-                        writeLogLines(ls);
-                        if (after != null) after.run();
-                        Toast.makeText(MainActivity.this, "已删除这一条", Toast.LENGTH_SHORT).show();
-                    } else {
-                        java.util.List<String> ls = logLines();
-                        String ts = new SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(new Date());
-                        ls.add("[" + ts + "] " + line);
-                        writeLogLines(ls);
-                        if (after != null) after.run();
-                        Toast.makeText(MainActivity.this, "已追加一份", Toast.LENGTH_SHORT).show();
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView kick = UiKit.text(this, "TRACE / LOG BOOK", 9.5f, UiTheme.pack().accent);
+        try { kick.setLetterSpacing(0.18f); } catch (Throwable ignored) { }
+        kick.setTypeface(kick.getTypeface(), android.graphics.Typeface.BOLD);
+        titleCol.addView(kick, new LinearLayout.LayoutParams(-1, -2));
+        TextView title = UiKit.text(this, "这一条日志", 18f, UiTheme.pack().text);
+        title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
+        titleCol.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        head.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView x = DreamUi.close(this, new Runnable() { public void run() { dlg.dismiss(); } });
+        head.addView(x, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        card.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout code = new LinearLayout(this);
+        code.setOrientation(LinearLayout.VERTICAL);
+        code.setBackgroundDrawable(UiKit.glassSoft(this, 14));
+        code.setPadding(dp(12), dp(10), dp(12), dp(10));
+        final TextView body = UiKit.text(this, line, 11.5f, UiTheme.pack().textDim);
+        body.setLineSpacing(dp(2), 1f);
+        body.setTextIsSelectable(true);
+        body.setTypeface(android.graphics.Typeface.MONOSPACE);
+        ScrollView sv = new ScrollView(this);
+        sv.setFadingEdgeLength(0);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(body, new LinearLayout.LayoutParams(-1, -2));
+        code.addView(sv, new LinearLayout.LayoutParams(-1, dp(150)));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+        clp.topMargin = dp(10);
+        card.addView(code, clp);
+
+        final String[] labels = { "复制", "编辑", "删除", "再复制" };
+        for (int r = 0; r < 2; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            for (int c = 0; c < 2; c++) {
+                final int k = r * 2 + c;
+                TextView b = DreamUi.button(this, labels[k], k == 2 ? 3 : 1, new Runnable() {
+                    public void run() {
+                        dlg.dismiss();
+                        if (k == 0) {
+                            copyToClip(line);
+                        } else if (k == 1) {
+                            showLogEdit(ix, line, after);
+                        } else if (k == 2) {
+                            java.util.List<String> ls = logLines();
+                            if (ix >= 0 && ix < ls.size()) ls.remove(ix);
+                            writeLogLines(ls);
+                            if (after != null) after.run();
+                            Toast.makeText(MainActivity.this, "已删除这一条", Toast.LENGTH_SHORT).show();
+                        } else {
+                            java.util.List<String> ls = logLines();
+                            String ts = new SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(new Date());
+                            ls.add("[" + ts + "] " + line);
+                            writeLogLines(ls);
+                            if (after != null) after.run();
+                            Toast.makeText(MainActivity.this, "已追加一份", Toast.LENGTH_SHORT).show();
+                        }
                     }
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(44));
-            lp.bottomMargin = dp(8);
-            box.addView(it, lp);
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                if (c == 1) lp.leftMargin = dp(8);
+                if (r == 1) lp.topMargin = dp(8);
+                row.addView(b, lp);
+            }
+            card.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
-        showDark("这一条日志", box, "关闭", new Runnable() { public void run() { } });
+
+        TextView close = DreamUi.button(this, "关闭", 0, new Runnable() { public void run() { dlg.dismiss(); } });
+        LinearLayout.LayoutParams clo = new LinearLayout.LayoutParams(-1, dp(40));
+        clo.topMargin = dp(12);
+        card.addView(close, clo);
+
+        dlg.setContentView(card, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setCanceledOnTouchOutside(true);
+        dlg.show();
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(0));
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.width = getResources().getDisplayMetrics().widthPixels - dp(24);
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.dimAmount = 0.38f;
+            w.setAttributes(lp);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
     }
 
     /** 把日志铺成一行一条（可点、可筛选） */
