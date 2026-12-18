@@ -1,6 +1,5 @@
 package com.vmb.auto;
 
-import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -9,6 +8,16 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.graphics.Typeface;
+
+import com.vmb.auto.ui.DreamDialog;
+import com.vmb.auto.ui.DreamUi;
+import com.vmb.auto.ui.ThemePack;
+import com.vmb.auto.ui.UiKit;
+import com.vmb.auto.ui.UiTheme;
 
 import org.json.JSONObject;
 
@@ -213,7 +222,7 @@ public class UpdateChecker {
     }
 
     private static void showFailDialog(Context ctx, String reason, String addr) {
-        new AlertDialog.Builder(ctx, R.style.ABDialog)
+        new DreamDialog.Builder(ctx)
                 .setTitle("检查更新失败")
                 .setMessage(reason + "\n\n当前地址：\n" + addr)
                 .setPositiveButton("重试", new DialogInterface.OnClickListener() {
@@ -229,21 +238,105 @@ public class UpdateChecker {
     }
 
     private static void showDialog(final Context ctx, final int vc, String vn, final String apk, String notes) {
-        new AlertDialog.Builder(ctx, R.style.ABDialog)
-                .setTitle("发现新版本 " + vn + "（vc" + vc + "）")
-                .setMessage(notes.length() == 0 ? "有新版本可用，是否下载更新？" : notes)
-                .setPositiveButton("立即更新", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int i) {
-                        download(ctx, apk, vc);
-                    }
-                })
+        final String vName = vn == null || vn.length() == 0 ? ("vc" + vc) : vn;
+        String cur = "";
+        try {
+            cur = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (Throwable ignored) { }
+
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(UiTheme.dp(ctx, 4), UiTheme.dp(ctx, 10),
+                UiTheme.dp(ctx, 4), UiTheme.dp(ctx, 4));
+
+        // 版本对比条
+        LinearLayout meta = new LinearLayout(ctx);
+        meta.setOrientation(LinearLayout.HORIZONTAL);
+        meta.setGravity(Gravity.CENTER_VERTICAL);
+        meta.addView(pill(ctx, "最新  " + vName, UiTheme.pack().accent, true),
+                new LinearLayout.LayoutParams(0, UiTheme.dp(ctx, 34), 1f));
+        TextView arrow = UiKit.text(ctx, "→", 15f, UiTheme.pack().textDim);
+        arrow.setGravity(Gravity.CENTER);
+        meta.addView(arrow, new LinearLayout.LayoutParams(UiTheme.dp(ctx, 30), UiTheme.dp(ctx, 34)));
+        meta.addView(pill(ctx, cur.length() == 0 ? "当前版本" : "当前  " + cur,
+                UiTheme.pack().textDim, false),
+                new LinearLayout.LayoutParams(0, UiTheme.dp(ctx, 34), 1f));
+        box.addView(meta, new LinearLayout.LayoutParams(-1, -2));
+
+        // 更新内容
+        TextView sec = UiKit.text(ctx, "UPDATE  ·  更新内容", 10f, UiTheme.pack().accent);
+        sec.setTypeface(sec.getTypeface(), Typeface.BOLD);
+        try { sec.setLetterSpacing(0.14f); } catch (Throwable ignored) { }
+        sec.setPadding(0, UiTheme.dp(ctx, 14), 0, UiTheme.dp(ctx, 6));
+        box.addView(sec, new LinearLayout.LayoutParams(-1, -2));
+
+        String pretty = prettyNotes(notes);
+        TextView body = UiKit.text(ctx, pretty, 12.5f, UiTheme.pack().text);
+        body.setLineSpacing(UiTheme.dp(ctx, 4), 1.06f);
+        body.setTextIsSelectable(true);
+        body.setPadding(UiTheme.dp(ctx, 1), 0, UiTheme.dp(ctx, 1), 0);
+        box.addView(body, new LinearLayout.LayoutParams(-1, -2));
+
+        // 安装提醒
+        TextView warn = UiKit.text(ctx, "安装前先卸载旧版并清理数据，再全新安装", 11f, 0xFFFFC777);
+        warn.setGravity(Gravity.CENTER_VERTICAL);
+        warn.setPadding(UiTheme.dp(ctx, 11), UiTheme.dp(ctx, 9),
+                UiTheme.dp(ctx, 11), UiTheme.dp(ctx, 9));
+        android.graphics.drawable.GradientDrawable wg = new android.graphics.drawable.GradientDrawable();
+        wg.setColor(0x1AFFB74D);
+        wg.setCornerRadius(UiTheme.dp(ctx, 12));
+        wg.setStroke(UiTheme.dp(ctx, 1), 0x55FFB74D);
+        warn.setBackgroundDrawable(wg);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
+        wlp.topMargin = UiTheme.dp(ctx, 14);
+        box.addView(warn, wlp);
+
+        new DreamDialog.Builder(ctx)
+                .setTitle("发现新版本 " + vName)
+                .setView(box)
+                .setNegativeButton("以后再说", null)
                 .setNeutralButton("忽略本版", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int i) {
                         ctx.getSharedPreferences("ab_ui", 0).edit().putInt("update_ignore", vc).apply();
                     }
                 })
-                .setNegativeButton("以后再说", null)
+                .setPositiveButton("立即更新", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int i) {
+                        download(ctx, apk, vc);
+                    }
+                })
                 .show();
+    }
+
+    private static TextView pill(Context c, String text, int color, boolean accent) {
+        ThemePack p = UiTheme.pack();
+        TextView t = UiKit.text(c, text, 11f, color);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(UiTheme.dp(c, 8), 0, UiTheme.dp(c, 8), 0);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(accent ? UiTheme.alpha(p.accent, 0x22) : UiTheme.alpha(p.surface2, 0xB0));
+        g.setCornerRadius(UiTheme.dp(c, 11));
+        g.setStroke(UiTheme.dp(c, 1), accent ? UiTheme.alpha(p.accent, 0x88) : p.strokeSoft);
+        t.setBackgroundDrawable(g);
+        return t;
+    }
+
+    private static String prettyNotes(String notes) {
+        String n = notes == null ? "" : notes.trim();
+        if (n.length() == 0) n = "有新版本可用，建议更新到最新版。";
+        n = n.replace("\r", "");
+        n = n.replace("。", "。\n");
+        n = n.replace("；", "；\n");
+        String[] raw = n.split("\n");
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < raw.length; i++) {
+            String line = raw[i].trim();
+            if (line.length() == 0) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append("·  ").append(line);
+        }
+        return out.toString();
     }
 
     private static void download(final Context ctx, final String apk, final int vc) {

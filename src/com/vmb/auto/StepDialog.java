@@ -1,6 +1,5 @@
 package com.vmb.auto;
 
-import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -494,7 +493,7 @@ public class StepDialog {
         dlg.setOnKeyListener(new DialogInterface.OnKeyListener() {
             public boolean onKey(DialogInterface dg, int code, KeyEvent ev) {
                 if (code == KeyEvent.KEYCODE_BACK && ev.getAction() == KeyEvent.ACTION_UP) {
-                    new AlertDialog.Builder(act, R.style.ABDialog)
+                    new com.vmb.auto.ui.DreamDialog.Builder(act, R.style.ABDialog)
                             .setTitle("还没保存")
                             .setMessage("这一步的改动还没写进列表，返回就会丢掉。")
                             .setPositiveButton("继续编辑", null)
@@ -933,7 +932,7 @@ public class StepDialog {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
         tlp.topMargin = dp(act, 6);
         col.addView(tip, tlp);
-        new android.app.AlertDialog.Builder(act).setTitle("写插件").setView(col)
+        new com.vmb.auto.ui.DreamDialog.Builder(act).setTitle("写插件").setView(col)
                 .setPositiveButton("保存", new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int w) {
                         String n2 = nm.getText().toString().trim();
@@ -1568,7 +1567,7 @@ public class StepDialog {
                         if (bm.isEmpty()) { Toast.makeText(act, "书签为空", Toast.LENGTH_SHORT).show(); return; }
                         String[] names = new String[bm.size()];
                         for (int i = 0; i < bm.size(); i++) names[i] = bm.get(i)[0] + "  " + bm.get(i)[1];
-                        android.app.AlertDialog ad = new android.app.AlertDialog.Builder(act).setTitle("从书签选择")
+                        android.app.Dialog ad = new com.vmb.auto.ui.DreamDialog.Builder(act).setTitle("从书签选择")
                                 .setItems(names, new android.content.DialogInterface.OnClickListener() {
                                     public void onClick(android.content.DialogInterface dd, int w) {
                                         target.setText(bm.get(w)[1]);
