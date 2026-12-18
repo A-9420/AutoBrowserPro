@@ -230,8 +230,6 @@ public class MainActivity extends Activity {
     /* 原版 3.4.1 设置项补齐后的运行态开关 */
     private boolean nightMode = false;
     private boolean fullscreenOn = false;
-    private boolean chromeHidden = false;
-    private int barHideToken = 0;
     private boolean freezeBg = true;   /* 后台空闲窗口暂停渲染/定时器，跑脚本的窗口不冻结 */
     private volatile boolean dlWatchAlive = true;   /* 4.14.95：Activity 销毁后停止下载观察线程 */
     private boolean gestureOn = true;
@@ -751,7 +749,6 @@ public class MainActivity extends Activity {
         setupWeb(web);
         setupPanel();
         setupToolbar();
-        setupFullscreenDock();
 
         android.view.ViewGroup.LayoutParams plp = panel.getLayoutParams();
         plp.width = panelW();
@@ -800,113 +797,20 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 真全屏常驻控制：不依赖顶/底热区，右上角始终有「退出全屏」和「工具」 */
-    private void setupFullscreenDock() {
-        View exit = findViewById(R.id.fs_exit);
-        View tools = findViewById(R.id.fs_tools);
-        if (exit != null) exit.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { exitFullscreen(); }
-        });
-        if (tools != null) tools.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { fullscreenTools(); }
-        });
-    }
-
-    private void syncFullscreenDock() {
-        View dock = findViewById(R.id.fs_dock);
-        if (dock == null) return;
-        dock.setVisibility(fullscreenOn && chromeHidden && !panelOpen ? View.VISIBLE : View.GONE);
-    }
-
-    private void fullscreenTools() {
-        final String[] items = {
-                "显示浏览器工具栏（6 秒）",
-                "窗口管理",
-                "快捷菜单（书签 / 下载 / 设置）",
-                "脚本面板",
-                "后退一页",
-                "刷新页面",
-                "退出全屏"
-        };
-        new DreamDialog.Builder(this, R.style.ABDialog)
-                .setTitle("全屏工具")
-                .setItems(items, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, final int which) {
-                        d.dismiss();
-                        ui.postDelayed(new Runnable() {
-                            public void run() {
-                                if (which == 0) showChromeBars();
-                                else if (which == 1) showTabs();
-                                else if (which == 2) showMenu();
-                                else if (which == 3) setPanel(true);
-                                else if (which == 4) {
-                                    if (busyBlock("后退")) return;
-                                    if (web.canGoBack()) web.goBack(); else logMsg("已是第一页");
-                                } else if (which == 5) {
-                                    if (busyBlock("刷新")) return;
-                                    web.reload();
-                                    refreshNav();
-                                } else exitFullscreen();
-                            }
-                        }, 220);
-                    }
-                }).show();
-    }
-
     private void exitFullscreen() {
         if (!fullscreenOn) return;
         fullscreenOn = false;
         setUiFlag("full_screen", false);
         applyFullscreen(false);
         applyImmersiveChrome(false);
-        Toast.makeText(this, "已退出全屏，浏览器工具栏已恢复", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "已退出全屏，系统栏已恢复", Toast.LENGTH_SHORT).show();
     }
 
-    /** 真全屏时浏览器顶/底栏自动收起，屏幕顶/底边缘轻点可唤出；右上角常驻退出与工具 */
+    /**
+     * 4.21.2：全屏只隐藏系统状态栏和导航栏，浏览器顶/底栏始终保留。
+     * 不再自动收起工具栏，也没有任何常驻悬浮按钮，页面高度以外不再多占一格。
+     */
     private void applyImmersiveChrome(boolean on) {
-        View top = findViewById(R.id.top_bar);
-        View bottom = findViewById(R.id.bottom_bar);
-        View ht = findViewById(R.id.top_hot);
-        View hb = findViewById(R.id.bottom_hot);
-        View page = findViewById(R.id.page_host);
-        barHideToken++;
-        if (top == null || bottom == null || page == null) return;
-        if (!on) {
-            top.setVisibility(View.VISIBLE);
-            bottom.setVisibility(View.VISIBLE);
-            if (ht != null) ht.setVisibility(View.GONE);
-            if (hb != null) hb.setVisibility(View.GONE);
-            page.setPadding(dp(6), dp(54), dp(6), dp(60));
-            chromeHidden = false;
-            syncFullscreenDock();
-            return;
-        }
-        top.setVisibility(View.GONE);
-        bottom.setVisibility(View.GONE);
-        if (ht != null) ht.setVisibility(View.VISIBLE);
-        if (hb != null) hb.setVisibility(View.VISIBLE);
-        page.setPadding(dp(6), dp(2), dp(6), dp(2));
-        chromeHidden = true;
-        syncFullscreenDock();
-    }
-
-    private void scheduleChromeHide() {
-        if (!fullscreenOn) return;
-        final int my = ++barHideToken;
-        ui.postDelayed(new Runnable() {
-            public void run() {
-                if (!fullscreenOn || my != barHideToken) return;
-                if (urlBar != null && urlBar.hasFocus()) {
-                    ui.postDelayed(this, 2500);
-                    return;
-                }
-                applyImmersiveChrome(true);
-            }
-        }, 6000);
-    }
-
-    private void showChromeBars() {
-        if (!fullscreenOn) return;
         View top = findViewById(R.id.top_bar);
         View bottom = findViewById(R.id.bottom_bar);
         View ht = findViewById(R.id.top_hot);
@@ -918,9 +822,10 @@ public class MainActivity extends Activity {
         if (ht != null) ht.setVisibility(View.GONE);
         if (hb != null) hb.setVisibility(View.GONE);
         page.setPadding(dp(6), dp(54), dp(6), dp(60));
-        chromeHidden = false;
-        syncFullscreenDock();
-        scheduleChromeHide();
+    }
+
+    private void showChromeBars() {
+        applyImmersiveChrome(fullscreenOn);
     }
 
     /** 4.20.0：真全屏——状态栏 + 导航栏一起隐藏，并保持沉浸式；不是只加一个 FLAG_FULLSCREEN */
@@ -1123,10 +1028,18 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, String u) {
                 try { dg("SOU " + u); } catch (Throwable ignored) { }
+                String cur = "";
+                try { cur = (v == null || v.getUrl() == null) ? "" : v.getUrl(); } catch (Throwable ignored) { }
+                /* 4.21.2：应用商店 / 安装包页面属于普通网页跳转，以前会被 WebView 直接在当前窗口打开，
+                   听歌时一点「立即体验」就整页换成应用宝下载页。这里先拦下来，当前页保持不动。 */
+                if (blockAppJump && isAppDownloadPage(u)
+                        && (cur.length() == 0 || !isAppDownloadPage(cur))) {
+                    guardAppDownload(u);
+                    return true;
+                }
                 /* file:// 首页里的 http 链接，Chromium 不允许文档自己跨到网络页，
                    必须由 App 接管加载，否则点了完全没反应 */
                 if (u != null && (u.startsWith("http://") || u.startsWith("https://"))) {
-                    String cur = (v == null || v.getUrl() == null) ? "" : v.getUrl();
                     if (cur.startsWith("file:")) {
                         try { v.loadUrl(u); } catch (Throwable ignored) { }
                         return true;
@@ -2482,6 +2395,78 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * 4.21.2：应用商店 / 安装包页面识别。
+     * 这类页面以前是普通 http 链接，WebView 会直接在当前窗口打开，
+     * 听歌或跑脚本时被硬生生换页。现在只要命中就留在当前页。
+     */
+    private String hostOf(String u) {
+        try {
+            String h = android.net.Uri.parse(u).getHost();
+            return h == null ? "" : h.toLowerCase(Locale.US);
+        } catch (Throwable ignored) { return ""; }
+    }
+
+    private boolean isAppDownloadPage(String u) {
+        if (u == null || u.length() == 0) return false;
+        String l = u.toLowerCase(Locale.US);
+        if (!(l.startsWith("http://") || l.startsWith("https://"))) return false;
+        String h = hostOf(u);
+        if (h.length() == 0) return false;
+        if (h.equals("a.app.qq.com") || h.equals("app.qq.com") || h.equals("sj.qq.com")
+                || h.equals("soft.qq.com") || h.equals("apps.apple.com") || h.equals("play.google.com")
+                || h.equals("app.mi.com") || h.equals("store.oppo.com") || h.equals("app.vivo.com.cn")
+                || h.equals("apps.samsung.com") || h.contains("appgallery") || h.contains("appstore")
+                || h.contains("appmarket") || h.contains("app.oppo.com") || h.contains("app.vivo.com")) {
+            return true;
+        }
+        if (l.contains(".apk") && (l.endsWith(".apk") || l.contains(".apk?")
+                || l.contains(".apk#") || l.contains(".apk/"))) {
+            return true;
+        }
+        if (h.contains("download") && l.contains("apk")) return true;
+        return false;
+    }
+
+    private long lastDownloadGuardAt = 0;
+
+    /** 拦下应用下载页：当前页保持不动，给出「留在当前页 / 新窗口 / 复制链接」三个出口 */
+    private void guardAppDownload(final String u) {
+        long now = System.currentTimeMillis();
+        if (now - lastDownloadGuardAt < 2500) {
+            tipOnce("已拦下应用下载页，当前页面继续");
+            return;
+        }
+        lastDownloadGuardAt = now;
+        String show = u.length() > 76 ? u.substring(0, 76) + "…" : u;
+        try {
+            new DreamDialog.Builder(this, R.style.ABDialog)
+                    .setTitle("拦下应用下载页")
+                    .setMessage("当前页面不会跳走，音乐和脚本继续运行。\n\n" + show)
+                    .setPositiveButton("新窗口打开", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int w) {
+                            if (tryAddWindow(u, "应用下载页")) {
+                                Toast.makeText(MainActivity.this, "已在新窗口打开下载页", Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    })
+                    .setNeutralButton("复制链接", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int w) {
+                            try {
+                                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                                cm.setPrimaryClip(ClipData.newPlainText("download", u));
+                                Toast.makeText(MainActivity.this, "已复制下载页链接", Toast.LENGTH_SHORT).show();
+                            } catch (Throwable ignored) { }
+                        }
+                    })
+                    .setNegativeButton("留在当前页", null)
+                    .show();
+        } catch (Throwable ignored) {
+            tipOnce("已拦下应用下载页，当前页面继续");
+        }
+        logMsg("（拦截）应用下载页未在当前窗口打开：" + u);
+    }
+
+    /**
      * 链接分派总入口。
      * 铁律：http/https 原样交给 WebView；任何非网页 scheme 都由本方法吃掉并 return true，
      * 绝不 return false 给 WebView —— 否则 WebView 去加载不认识协议，整页立刻变成“网页无法打开”。
@@ -2494,6 +2479,13 @@ public class MainActivity extends Activity {
               旧逻辑对带 url=/u=/src= 参数的链接做“抠内层跳转”，会把正常网页跳到别处或反复跳，
               表现就是用户说的“网页全都打不开” */
         if (lc.startsWith("http://") || lc.startsWith("https://")) {
+            String cur = "";
+            try { cur = web == null || web.getUrl() == null ? "" : web.getUrl(); } catch (Throwable ignored) { }
+            if (blockAppJump && isAppDownloadPage(u)
+                    && (cur.length() == 0 || !isAppDownloadPage(cur))) {
+                guardAppDownload(u);
+                return true;
+            }
             return false;
         }
 
@@ -2581,8 +2573,12 @@ public class MainActivity extends Activity {
                 if (end > 0) fb = fb.substring(0, end);
                 try { fb = Uri.decode(fb); } catch (Exception ignored) { }
                 if (fb.startsWith("http")) {
-                    web.loadUrl(fb);
-                    logMsg("未安装客户端，已在本浏览器打开授权页");
+                    if (blockAppJump && isAppDownloadPage(fb)) {
+                        guardAppDownload(fb);
+                    } else {
+                        web.loadUrl(fb);
+                        logMsg("未安装客户端，已在本浏览器打开授权页");
+                    }
                     return true;
                 }
             }
@@ -2594,9 +2590,14 @@ public class MainActivity extends Activity {
         if (blockAppJump) {
             String inner = pickInnerUrl(u);
             if (inner != null) {
-                try { web.loadUrl(inner); } catch (Throwable ignored) { }
-                tipOnce("已拦下 App 跳转，直接打开网页");
-                dg("BLK->web " + inner);
+                if (isAppDownloadPage(inner)) {
+                    guardAppDownload(inner);
+                    dg("BLK-DL " + inner);
+                } else {
+                    try { web.loadUrl(inner); } catch (Throwable ignored) { }
+                    tipOnce("已拦下 App 跳转，直接打开网页");
+                    dg("BLK->web " + inner);
+                }
             } else {
                 tipOnce("已拦下跳转到其他 App，当前页面不受影响");
                 dg("BLK " + u);
@@ -2983,7 +2984,6 @@ public class MainActivity extends Activity {
         int w = getResources().getDisplayMetrics().widthPixels;
         panel.animate().translationX(open ? 0 : w).setDuration(200).start();
         if (edgeTab != null) edgeTab.setVisibility(View.GONE);
-        syncFullscreenDock();
     }
 
     /** 原版「执行每个脚本前执行 / 所有失败后执行」：点框直接弹「添加脚本」 */
@@ -7837,7 +7837,7 @@ public class MainActivity extends Activity {
     private static final String[][] SET_TAB = {
             { "屏幕常亮", "执行脚本时保持亮屏，不会中途锁屏", "keep_on", "sw", "常用" },
             { "载入图片", "关闭可省流量，个别网页会显示不全", "load_image", "swT", "常用" },
-            { "全屏显示", "真全屏：状态栏和导航栏隐藏；浏览器栏收起后，右上角常驻「退出全屏 / 工具」，返回键也可直接退出全屏", "full_screen", "sw", "常用" },
+            { "全屏显示", "只隐藏系统状态栏和导航栏，浏览器顶/底栏始终保留，所有功能随时可用；按返回键退出全屏", "full_screen", "sw", "常用" },
             { "夜间模式", "网页整页反色护眼，图片自动二次反色", "night", "sw", "常用" },
             { "手势控制", "网页内左滑后退、右滑前进", "gesture", "swT", "常用" },
             { "某步失败就停止", "默认开启：哪一步失败就在原地标红，并立即停在当前步，后面的步骤不再执行", "fail_stop", "swT", "常用" },
@@ -8017,7 +8017,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.21.1 · " + UiTheme.pack().title());
+        top.subtitle("4.21.2 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -8431,7 +8431,7 @@ public class MainActivity extends Activity {
                 fullscreenOn = on;
                 applyFullscreen(on);
                 applyImmersiveChrome(on);
-                Toast.makeText(this, on ? "已开启真全屏：右上角常驻「退出全屏 / 工具」，点工具可开窗口、菜单、脚本"
+                Toast.makeText(this, on ? "已开启全屏：仅隐藏系统栏，浏览器工具栏保留，按返回键退出全屏"
                         : "已退出全屏，状态栏和导航栏恢复", Toast.LENGTH_SHORT).show();
             } else if ("fast_cache".equals(key)) {
                 fastCache = on;
