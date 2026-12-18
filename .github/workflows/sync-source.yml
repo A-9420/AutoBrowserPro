@@ -16,18 +16,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Sync 4.21.2 source from CDN
+      - name: Sync 4.21.3 source from CDN
         run: |
           set -e
-          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/BXn0cCRvLm -o /tmp/ab4212.zip
-          rm -rf /tmp/ab4212 && mkdir -p /tmp/ab4212
-          unzip -q /tmp/ab4212.zip -d /tmp/ab4212
-          test -f /tmp/ab4212/AndroidManifest.xml
-          grep -q 'versionCode="523"' /tmp/ab4212/AndroidManifest.xml
-          test -d /tmp/ab4212/res
+          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/mLRYY09qgW -o /tmp/ab4213.zip
+          rm -rf /tmp/ab4213 && mkdir -p /tmp/ab4213
+          unzip -q /tmp/ab4213.zip -d /tmp/ab4213
+          test -f /tmp/ab4213/AndroidManifest.xml
+          grep -q 'versionCode="524"' /tmp/ab4213/AndroidManifest.xml
+          test -d /tmp/ab4213/res
           rm -rf src res assets docs
-          cp -a /tmp/ab4212/src /tmp/ab4212/res /tmp/ab4212/assets /tmp/ab4212/docs .
-          cp -a /tmp/ab4212/AndroidManifest.xml /tmp/ab4212/build.sh /tmp/ab4212/update.json /tmp/ab4212/本次更新.txt /tmp/ab4212/功能锚点.txt /tmp/ab4212/出包前自查.sh /tmp/ab4212/README.md .
+          cp -a /tmp/ab4213/src /tmp/ab4213/res /tmp/ab4213/assets /tmp/ab4213/docs .
+          cp -a /tmp/ab4213/AndroidManifest.xml /tmp/ab4213/build.sh /tmp/ab4213/update.json /tmp/ab4213/本次更新.txt /tmp/ab4213/功能锚点.txt /tmp/ab4213/出包前自查.sh /tmp/ab4213/README.md .
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
@@ -36,6 +36,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.21.2 final"
+            git commit -m "sync source 4.21.3 final"
             git push
           fi
