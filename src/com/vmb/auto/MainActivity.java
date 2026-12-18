@@ -7019,7 +7019,7 @@ public class MainActivity extends Activity {
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
                     try { dlg.dismiss(); } catch (Throwable ignored) { }
-                    loadScriptFileAsk(f.getName());
+                    loadScriptFileAsk(f);
                 }
             });
             row.setOnLongClickListener(new View.OnLongClickListener() {
@@ -7092,26 +7092,26 @@ public class MainActivity extends Activity {
         return new String(bos.toByteArray(), "UTF-8");
     }
 
-    private void loadScriptFileAsk(String nm) {
+    private void loadScriptFileAsk(File f) {
         try {
-            File f = new File(scriptDir(), nm);
-            if (!f.exists() || f.length() == 0) throw new Exception("文件不存在或为空：" + nm);
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            java.io.FileInputStream in = new java.io.FileInputStream(f);
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) bos.write(b, 0, n);   /* 旧写法单次 read 可能读不满，会截出半截 JSON */
-            in.close();
-            String raw = new String(bos.toByteArray(), "UTF-8");
-            JSONObject o = parseLineZds(raw);
-            if (o == null) { try { o = new JSONObject(raw); } catch (Exception e2) { o = null; } }
+            /* 必须用列表里点中的那个 File，不能再用 scriptDir()+文件名重找：
+               外部目录和 App 私有目录都可能有同名脚本，重找会读错目录。 */
+            if (f == null || !f.exists() || f.length() == 0) throw new Exception("文件不存在或为空");
+            String raw = readFileText(f);
+            /* 保存时默认启用 #ABPACK2 安全打包；这里必须先校验并拆包，
+               否则把带 #SHA256 头的整段文本当 JSON 解析，必然报“没有脚本内容”。 */
+            String body = ScriptStore.unwrapPack(raw);
+            if (body == null) throw new Exception("安全打包校验失败，文件可能被改动或损坏");
+            JSONObject o = parseLineZds(body);
+            if (o == null) { try { o = new JSONObject(body); } catch (Exception e2) { o = null; } }
             if (o == null) throw new Exception("文件里没有脚本内容（既不是逐行 .zds，也不是完整 JSON）");
-            getSharedPreferences("ab_ui", 0).edit().putString("script_name", nm).apply();
-            applyLoad(o, nm);
+            getSharedPreferences("ab_ui", 0).edit().putString("script_name", f.getName()).apply();
+            applyLoad(o, f.getName());
         } catch (Throwable e) {
             /* 老版本这里只 catch Exception，NullPointer/栈溢出等 Error 会直接闪退 */
+            String where = f == null ? "?" : f.getAbsolutePath();
             String msg = e.getClass().getSimpleName() + "：" + (e.getMessage() == null ? "无详细信息" : e.getMessage());
-            logMsg("（读取脚本）失败 " + msg);
+            logMsg("（读取脚本）失败 " + where + " → " + msg);
             Toast.makeText(this, "读取失败：" + msg, Toast.LENGTH_LONG).show();
         }
     }
@@ -7773,7 +7773,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.19.2 · " + UiTheme.pack().title());
+        top.subtitle("4.19.3 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
