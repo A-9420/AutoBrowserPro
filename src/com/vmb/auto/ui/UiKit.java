@@ -2,7 +2,9 @@ package com.vmb.auto.ui;
 
 import android.content.Context;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.view.Gravity;
@@ -46,6 +48,28 @@ public final class UiKit {
         return g;
     }
 
+    /** 页面级 3D 底：三段渐变 + 两团极光 + 底部厚度。所有全屏页统一走这里。 */
+    public static Drawable dreamBackground(Context c) {
+        ThemePack p = UiTheme.pack();
+        GradientDrawable base = background(c);
+        GradientDrawable g1 = new GradientDrawable();
+        g1.setShape(GradientDrawable.RECTANGLE);
+        g1.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g1.setGradientRadius(UiTheme.dp(c, 260));
+        g1.setGradientCenter(0.18f, 0.04f);
+        g1.setColors(new int[]{UiTheme.alpha(p.glow1, 0x66), 0x00000000});
+        GradientDrawable g2 = new GradientDrawable();
+        g2.setShape(GradientDrawable.RECTANGLE);
+        g2.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g2.setGradientRadius(UiTheme.dp(c, 300));
+        g2.setGradientCenter(0.86f, 0.52f);
+        g2.setColors(new int[]{UiTheme.alpha(p.glow2, 0x4A), 0x00000000});
+        GradientDrawable depth = new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0x66000000, 0x00000000});
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{base, g1, g2, depth});
+        return layer;
+    }
+
     public static GradientDrawable input(Context c) {
         ThemePack p = UiTheme.pack();
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
@@ -69,6 +93,23 @@ public final class UiKit {
                 new int[]{UiTheme.blend(p.surface2, 0xFFFFFFFF, 0.08f), p.surface2});
         g.setCornerRadius(UiTheme.dp(c, 14));
         g.setStroke(UiTheme.dp(c, 1f), p.stroke);
+        return g;
+    }
+
+    public static GradientDrawable ghost(Context c, float radiusDp) {
+        ThemePack p = UiTheme.pack();
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(UiTheme.alpha(p.surface2, 0x88));
+        g.setCornerRadius(UiTheme.dp(c, radiusDp));
+        g.setStroke(UiTheme.dp(c, 1f), p.strokeSoft);
+        return g;
+    }
+
+    public static GradientDrawable danger(Context c) {
+        ThemePack p = UiTheme.pack();
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{UiTheme.darken(p.danger, 0.12f), p.danger});
+        g.setCornerRadius(UiTheme.dp(c, 14));
         return g;
     }
 
