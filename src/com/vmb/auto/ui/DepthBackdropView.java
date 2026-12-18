@@ -10,7 +10,6 @@ import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.os.Build;
 import android.view.View;
 
 /**
@@ -26,7 +25,7 @@ public class DepthBackdropView extends View {
 
     public DepthBackdropView(Context c) {
         super(c);
-        setLayerType(Build.VERSION.SDK_INT >= 21 ? View.LAYER_TYPE_SOFTWARE : View.LAYER_TYPE_NONE, null);
+        setLayerType(View.LAYER_TYPE_NONE, null);
     }
 
     public void setPack(ThemePack p) {
