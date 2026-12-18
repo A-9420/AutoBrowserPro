@@ -16,22 +16,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Sync 4.17.0 source from CDN
+      - name: Sync 4.18.0 source from CDN
         run: |
           set -e
-          if [ -f 'docs/4.18.0下一版规划与完整定位.md' ] && grep -q 'versionCode="512"' AndroidManifest.xml; then
-            echo already-synced-512-with-final-docs
-            exit 0
-          fi
-          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/gd0UAeqAsV -o /tmp/ab4170.zip
-          rm -rf /tmp/ab4170 && mkdir -p /tmp/ab4170
-          unzip -q /tmp/ab4170.zip -d /tmp/ab4170
-          test -f /tmp/ab4170/AndroidManifest.xml
-          grep -q 'versionCode="512"' /tmp/ab4170/AndroidManifest.xml
-          test -d /tmp/ab4170/res
+          curl -fsSL --retry 3 --max-time 180 https://aka.doubaocdn.com/s/TghhVELq2J -o /tmp/ab4180.zip
+          rm -rf /tmp/ab4180 && mkdir -p /tmp/ab4180
+          unzip -q /tmp/ab4180.zip -d /tmp/ab4180
+          test -f /tmp/ab4180/AndroidManifest.xml
+          grep -q 'versionCode="513"' /tmp/ab4180/AndroidManifest.xml
+          test -d /tmp/ab4180/res
           rm -rf src res assets docs
-          cp -a /tmp/ab4170/src /tmp/ab4170/res /tmp/ab4170/assets /tmp/ab4170/docs .
-          cp -a /tmp/ab4170/AndroidManifest.xml /tmp/ab4170/build.sh /tmp/ab4170/update.json /tmp/ab4170/本次更新.txt /tmp/ab4170/功能锚点.txt .
+          cp -a /tmp/ab4180/src /tmp/ab4180/res /tmp/ab4180/assets /tmp/ab4180/docs .
+          cp -a /tmp/ab4180/AndroidManifest.xml /tmp/ab4180/build.sh /tmp/ab4180/update.json /tmp/ab4180/本次更新.txt /tmp/ab4180/功能锚点.txt /tmp/ab4180/出包前自查.sh .
       - name: Commit source
         run: |
           git config user.name "AutoBrowserPro Sync"
@@ -40,6 +36,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "source unchanged"
           else
-            git commit -m "sync source 4.17.0 final docs"
+            git commit -m "sync source 4.18.0"
             git push
           fi
