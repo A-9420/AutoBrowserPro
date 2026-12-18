@@ -225,6 +225,7 @@ public class MainActivity extends Activity {
     private static String lastFinishKey = "";
     private static long lastSpent = 0;
     private static boolean blockAppJump = true;
+    private static boolean blockDownloadJump = true;
     private static boolean autoUnmask = true;
     private static boolean autoTrans = false;
     /* 原版 3.4.1 设置项补齐后的运行态开关 */
@@ -953,6 +954,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         fastCache = getSharedPreferences("ab_ui", 0).getBoolean("fast_cache", true);
         blockAppJump = getSharedPreferences("ab_ui", 0).getBoolean("block_app", true);
+        blockDownloadJump = getSharedPreferences("ab_ui", 0).getBoolean("block_dl", true);
         autoUnmask = getSharedPreferences("ab_ui", 0).getBoolean("auto_unmask", true);
         autoTrans = getSharedPreferences("ab_ui", 0).getBoolean("auto_trans", true);
         WebTranslate.init(this);
@@ -1032,7 +1034,7 @@ public class MainActivity extends Activity {
                 try { cur = (v == null || v.getUrl() == null) ? "" : v.getUrl(); } catch (Throwable ignored) { }
                 /* 4.21.2：应用商店 / 安装包页面属于普通网页跳转，以前会被 WebView 直接在当前窗口打开，
                    听歌时一点「立即体验」就整页换成应用宝下载页。这里先拦下来，当前页保持不动。 */
-                if (blockAppJump && isAppDownloadPage(u)
+                if (blockDownloadJump && isAppDownloadPage(u)
                         && (cur.length() == 0 || !isAppDownloadPage(cur))) {
                     guardAppDownload(u);
                     return true;
@@ -2481,7 +2483,7 @@ public class MainActivity extends Activity {
         if (lc.startsWith("http://") || lc.startsWith("https://")) {
             String cur = "";
             try { cur = web == null || web.getUrl() == null ? "" : web.getUrl(); } catch (Throwable ignored) { }
-            if (blockAppJump && isAppDownloadPage(u)
+            if (blockDownloadJump && isAppDownloadPage(u)
                     && (cur.length() == 0 || !isAppDownloadPage(cur))) {
                 guardAppDownload(u);
                 return true;
@@ -2573,7 +2575,7 @@ public class MainActivity extends Activity {
                 if (end > 0) fb = fb.substring(0, end);
                 try { fb = Uri.decode(fb); } catch (Exception ignored) { }
                 if (fb.startsWith("http")) {
-                    if (blockAppJump && isAppDownloadPage(fb)) {
+                    if (blockDownloadJump && isAppDownloadPage(fb)) {
                         guardAppDownload(fb);
                     } else {
                         web.loadUrl(fb);
@@ -2590,7 +2592,7 @@ public class MainActivity extends Activity {
         if (blockAppJump) {
             String inner = pickInnerUrl(u);
             if (inner != null) {
-                if (isAppDownloadPage(inner)) {
+                if (blockDownloadJump && isAppDownloadPage(inner)) {
                     guardAppDownload(inner);
                     dg("BLK-DL " + inner);
                 } else {
@@ -7847,6 +7849,7 @@ public class MainActivity extends Activity {
             { "清除缓存", "清空网页缓存与历史记录", "clear", "act", "网页" },
             { "秒开缓存", "回访站点直接读本地缓存，打开更快", "fast_cache", "sw", "网页" },
             { "拦截 APP 跳转", "网页拉你去装 APP 时直接拦下", "block_app", "sw", "网页" },
+            { "拦下应用下载页", "应用商店、APK 下载页先留在当前页，不再整页换走；关闭后按普通网页直接打开，也不再弹窗", "block_dl", "sw", "网页" },
             { "自动清弹层", "每次加载完自动清掉弹窗与吸顶条", "auto_unmask", "sw", "网页" },
             { "翻译本页", "把当前网页翻成中文", "trans_page", "act", "网页" },
             { "自动翻译", "外文网页打开后自动译成中文", "auto_trans", "sw", "网页" },
@@ -8017,7 +8020,7 @@ public class MainActivity extends Activity {
         UiToolbar top = new UiToolbar(this, "设置", new View.OnClickListener() {
             public void onClick(View v) { closeSettings(); }
         });
-        top.subtitle("4.21.2 · " + UiTheme.pack().title());
+        top.subtitle("4.21.3 · " + UiTheme.pack().title());
         LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, dp(52));
         topLp.setMargins(dp(10), dp(8), dp(10), 0);
         col.addView(top, topLp);
@@ -8444,6 +8447,9 @@ public class MainActivity extends Activity {
             } else if ("block_app".equals(key)) {
                 blockAppJump = on;
                 Toast.makeText(this, on ? "已开启：不再被网页拉去 APP" : "已关闭：允许网页唤起 APP", Toast.LENGTH_SHORT).show();
+            } else if ("block_dl".equals(key)) {
+                blockDownloadJump = on;
+                Toast.makeText(this, on ? "已开启：应用下载页留在当前页" : "已关闭：下载页按普通网页打开，不再弹窗", Toast.LENGTH_SHORT).show();
             } else if ("auto_unmask".equals(key)) {
                 autoUnmask = on;
                 Toast.makeText(this, on ? "已开启：每次加载完自动清弹层/吸顶条" : "已关闭自动清理", Toast.LENGTH_SHORT).show();

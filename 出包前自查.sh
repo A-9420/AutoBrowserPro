@@ -203,7 +203,10 @@ for pair in \
   "src/com/vmb/auto/MainActivity.java:private boolean isAppDownloadPage(String u)" \
   "src/com/vmb/auto/MainActivity.java:private void guardAppDownload(final String u)" \
   "src/com/vmb/auto/MainActivity.java:a.app.qq.com" \
-  "src/com/vmb/auto/MainActivity.java:if (blockAppJump && isAppDownloadPage(u)" \
+  "src/com/vmb/auto/MainActivity.java:blockDownloadJump && isAppDownloadPage(u)" \
+  "src/com/vmb/auto/MainActivity.java:private static boolean blockDownloadJump = true" \
+  "src/com/vmb/auto/MainActivity.java:\"block_dl\", \"sw\"" \
+  "src/com/vmb/auto/MainActivity.java:else if (\"block_dl\".equals(key))" \
   "src/com/vmb/auto/MainActivity.java:当前页面不会跳走，音乐和脚本继续运行" ; do
   FF=${pair%%:*}; FK=${pair#*:}
   if grep -qF "$FK" "$FF"; then note "    ✓ $(basename $FF)：$FK"; else note "    ✗ $FF 缺少「$FK」"; FAIL=1; fi
