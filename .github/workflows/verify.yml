@@ -1,0 +1,127 @@
+name: verify
+
+# TD-A14 收口：把「JVM 单测（验逻辑）」与「仪器化测试（验交互）」两条通道都放到 GitHub 托管的
+# 真 KVM 环境里执行 —— 本机（容器、无 /dev/kvm）跑不起来的仪器化，在这里能真跑出结果。
+#
+# 为什么源码不 checkout：
+#   本工程 build.sh 依赖 libs/（onnxruntime 13M + so 16M，刻意不进源码包），所以 CI 不出包；
+#   被测源码与测试从已交付产物取（源码 zip + tests zip），保证验的就是已发布那一版。
+#
+# 触发：push main / 手动（可指定 apk_url 只验某个包）。
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 指定 APK 直链（留空则从更新真源取）
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  SRC_ZIP: https://aka.doubaocdn.com/s/R3T6RGXgzD
+  TESTS_ZIP: https://aka.doubaocdn.com/s/kBpgSV8Ya0
+  UPDATE_JSON: https://ghproxy.net/https://raw.githubusercontent.com/A-9420/autobrowserpro-update/main/update.json
+
+jobs:
+  unit:
+    name: 逻辑 · JVM 单测
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 取被测源码与测试
+        run: |
+          set -e
+          curl -fsSL --retry 3 --max-time 300 "$SRC_ZIP" -o /tmp/src.zip
+          rm -rf /tmp/abp && mkdir -p /tmp/abp && unzip -q /tmp/src.zip -d /tmp/abp
+          test -f /tmp/abp/src/com/vmb/auto/MainActivity.java
+          curl -fsSL --retry 3 --max-time 120 "$TESTS_ZIP" -o /tmp/tests.zip
+          unzip -q /tmp/tests.zip -d /tmp/abp
+          test -f /tmp/abp/tests/unit.sh
+          echo "单测类：$(ls /tmp/abp/tests/unit | wc -l) 个"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: 准备 android.jar
+        run: |
+          set -e
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar"
+      - name: 跑 JVM 单测
+        working-directory: /tmp/abp
+        run: |
+          set -e
+          export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          export ABP_JDK_BIN="$JAVA_HOME/bin"
+          bash tests/unit.sh
+      - name: 跑脚本回环（导入→归一→导出→再导入）
+        working-directory: /tmp/abp
+        run: |
+          set -e
+          export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          export ABP_JDK_BIN="$JAVA_HOME/bin"
+          bash tests/script-roundtrip.sh
+
+  instrumented:
+    name: 交互 · 仪器化（AVD）
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 打开 KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: 取 APK
+        run: |
+          set -e
+          URL="${{ inputs.apk_url }}"
+          if [ -z "$URL" ]; then
+            curl -fsSL --retry 3 --max-time 60 "$UPDATE_JSON" -o /tmp/u.json
+            URL=$(python3 -c "import json;d=json.load(open('/tmp/u.json',encoding='utf-8'));print(d.get('apkUrl') or '')")
+          fi
+          echo "APK：$URL"
+          test -n "$URL"
+          curl -fsSL --retry 3 --max-time 600 "$URL" -o /tmp/abp.apk
+          ls -l /tmp/abp.apk
+          python3 -c "import zipfile;print('apk entries', len(zipfile.ZipFile('/tmp/abp.apk').namelist()))"
+      - name: 起 AVD 跑仪器化
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: |
+            set -e
+            adb shell pm uninstall com.vmb.auto || true
+            adb install -r /tmp/abp.apk
+            adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation | tee /tmp/instr.log
+            adb shell screencap -p /sdcard/abp.png && adb pull /sdcard/abp.png /tmp/abp-main.png
+            adb shell uiautomator dump /sdcard/abp.xml >/dev/null 2>&1 && adb pull /sdcard/abp.xml /tmp/abp-ui.xml || true
+            adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt || true
+            adb shell dumpsys window displays | head -20 > /tmp/instr-screen.txt || true
+            grep -qE 'fail=0' /tmp/instr.log
+            grep -qE 'pass=[1-9]' /tmp/instr.log
+      - name: 证据归档
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instrumented-evidence
+          path: |
+            /tmp/instr.log
+            /tmp/instr-cases.txt
+            /tmp/instr-screen.txt
+            /tmp/abp-main.png
+            /tmp/abp-ui.xml
+          if-no-files-found: warn
+      - name: 终态清数据
+        if: always()
+        run: adb shell pm clear com.vmb.auto || true
