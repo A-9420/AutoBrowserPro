@@ -3,12 +3,13 @@ name: verify
 # TD-A14 收口：把「JVM 单测（验逻辑）」与「仪器化测试（验交互）」两条通道都放到 GitHub 托管的
 # 真 KVM 环境里执行 —— 本机（容器、无 /dev/kvm）跑不起来的仪器化，在这里能真跑出结果。
 #
-# 两条工程约束（不是缺陷，别乱改）：
+# 三条工程约束（不是缺陷，别乱改）：
 #   1. build.sh 依赖 libs/（onnxruntime 13M + so 16M，刻意不进源码包），所以 CI 不出包，
 #      被测源码与测试从已交付产物取（源码 zip + tests zip），验的就是已发布那一版。
 #   2. APK 只带 arm64-v8a 原生库，而 AVD 是 x86_64 —— 直装会 INSTALL_FAILED_NO_MATCHING_ABIS。
-#      所以 instrumented job 会先探测 ABI：无 x86 库时去掉 lib/ 重签（OCR 的 so 加载处有 Throwable 兜底，
-#      交互用例不碰 OCR），在 summary 里写明「本次验的是去原生库副本」。
+#      所以先探测 ABI：无 x86 库时去掉 lib/ 重签（OCR 的 so 加载有 Throwable 兜底，交互用例不碰 OCR）。
+#   3. 模拟器不用第三方 action，自己起：这样每一步都能用 ::notice:: / ::error:: 把关键信息打到
+#      annotations（免登录可见），失败时不用再靠猜。
 #
 # 触发：push main / 手动（可指定 apk_url 只验某个包）。
 
@@ -52,7 +53,8 @@ jobs:
       - name: 准备 android.jar
         run: |
           set -e
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" 2>&1 | tail -3
+          test -f "$ANDROID_HOME/platforms/android-34/android.jar" || \
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
           test -f "$ANDROID_HOME/platforms/android-34/android.jar"
       - name: 跑 JVM 单测
         working-directory: /tmp/abp
@@ -61,6 +63,7 @@ jobs:
           export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           export ABP_JDK_BIN="$JAVA_HOME/bin"
           bash tests/unit.sh 2>&1 | tee /tmp/unit.log
+          echo "::notice title=JVM单测::$(grep -oE '通过 [0-9]+ · 失败 [0-9]+' /tmp/unit.log | tail -1)"
       - name: 跑脚本回环（导入→归一→导出→再导入）
         working-directory: /tmp/abp
         run: |
@@ -68,6 +71,7 @@ jobs:
           export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           export ABP_JDK_BIN="$JAVA_HOME/bin"
           bash tests/script-roundtrip.sh 2>&1 | tee /tmp/roundtrip.log
+          echo "::notice title=脚本回环::$(tail -2 /tmp/roundtrip.log | tr '\n' ' ')"
       - name: 结果摘要（免登录可见）
         if: always()
         run: |
@@ -87,17 +91,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: 打开 KVM
+      - name: KVM 自检
         run: |
+          echo "kernel: $(uname -r)"
+          echo "cpu virt flags: $(grep -cE 'vmx|svm' /proc/cpuinfo || true)"
+          ls -l /dev/kvm || echo "没有 /dev/kvm"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
+          ls -l /dev/kvm || true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: 装 SDK 组件
+        run: |
+          set -e
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" "platform-tools" "emulator" "system-images;android-34;default;x86_64" >/dev/null 2>&1 || true
+          ls "$ANDROID_HOME/system-images/android-34/default/x86_64/" | head -3
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
       - name: 取 APK 并按 ABI 适配
         run: |
           set -e
@@ -116,11 +131,9 @@ jobs:
             cp /tmp/abp.apk /tmp/abp-ci.apk
             echo "note=原包（含 x86 原生库）" > /tmp/abi-note.txt
           else
-            echo "APK 无 x86 原生库，做去 lib 重签副本（OCR so 加载有 Throwable 兜底，交互用例不碰 OCR）"
             rm -rf /tmp/re /tmp/abp-nolib.apk /tmp/abp-aligned.apk
             mkdir -p /tmp/re && (cd /tmp/re && unzip -q /tmp/abp.apk && rm -rf lib META-INF && zip -qr /tmp/abp-nolib.apk .)
             BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-            echo "build-tools：$BT"
             "${BT}zipalign" -f 4 /tmp/abp-nolib.apk /tmp/abp-aligned.apk
             keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android \
               -alias ci -dname "CN=CI" -keyalg RSA -keysize 2048 -validity 3650 >/dev/null 2>&1
@@ -131,25 +144,50 @@ jobs:
           fi
           cat /tmp/abi-note.txt
           ls -l /tmp/abp-ci.apk
-      - name: 起 AVD 跑仪器化
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: default
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: |
-            set -o pipefail
-            adb shell pm uninstall com.vmb.auto || true
-            adb install -r /tmp/abp-ci.apk 2>&1 | tee /tmp/install.log
-            adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation 2>&1 | tee /tmp/instr.log
-            adb shell screencap -p /sdcard/abp.png && adb pull /sdcard/abp.png /tmp/abp-main.png || true
-            adb shell uiautomator dump /sdcard/abp.xml >/dev/null 2>&1 && adb pull /sdcard/abp.xml /tmp/abp-ui.xml || true
-            adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt 2>/dev/null || true
-            adb shell dumpsys window displays > /tmp/instr-screen.txt 2>/dev/null || true
-            grep -qE 'fail=0' /tmp/instr.log
-            grep -qE 'pass=[1-9]' /tmp/instr.log
+          echo "::notice title=包口径::$(cat /tmp/abi-note.txt)"
+      - name: 建 AVD 并等开机
+        run: |
+          set -e
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ci34 \
+            -k "system-images;android-34;default;x86_64" --force >/dev/null 2>&1
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci34 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          adb wait-for-device
+          BOOT=""
+          for i in $(seq 1 90); do
+            BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$BOOT" = "1" ] && break
+            sleep 4
+          done
+          echo "boot_completed=[$BOOT]"
+          if [ "$BOOT" != "1" ]; then
+            echo "::error title=AVD 起不来::$(tail -5 /tmp/emu.log | tr '\n' ' ')"
+            tail -30 /tmp/emu.log
+            exit 1
+          fi
+          adb shell wm size; adb shell wm density
+          echo "::notice title=AVD 就绪::$(adb shell wm size | tr -d '\r') $(adb shell getprop ro.build.version.release | tr -d '\r')"
+      - name: 装包 + 跑仪器化
+        run: |
+          set -o pipefail
+          adb shell pm uninstall com.vmb.auto >/dev/null 2>&1 || true
+          adb install -r /tmp/abp-ci.apk 2>&1 | tee /tmp/install.log
+          adb shell pm list packages | grep -q 'package:com.vmb.auto' \
+            && echo "::notice title=安装::已装上 com.vmb.auto" \
+            || { echo "::error title=安装失败::$(tail -3 /tmp/install.log | tr '\n' ' ')"; exit 1; }
+          adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation 2>&1 | tee /tmp/instr.log
+          adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt 2>/dev/null || true
+          adb exec-out screencap -p > /tmp/abp-main.png 2>/dev/null || true
+          adb shell uiautomator dump /sdcard/abp.xml >/dev/null 2>&1 && adb exec-out cat /sdcard/abp.xml > /tmp/abp-ui.xml || true
+          adb shell dumpsys window displays > /tmp/instr-screen.txt 2>/dev/null || true
+          P=$(grep -oE 'pass=[0-9]+' /tmp/instr.log | tail -1 | cut -d= -f2)
+          F=$(grep -oE 'fail=[0-9]+' /tmp/instr.log | tail -1 | cut -d= -f2)
+          echo "::notice title=仪器化::pass=${P:-0} fail=${F:-0}"
+          if grep -qE 'INSTRUMENTATION_FAILED|shortMsg' /tmp/instr.log; then
+            echo "::error title=仪器化拉不起来::$(grep -E 'INSTRUMENTATION_FAILED|shortMsg' /tmp/instr.log | head -2 | tr '\n' ' ')"; exit 1
+          fi
+          [ "${F:-x}" = "0" ] || { echo "::error title=用例失败::fail=${F:-未知}"; exit 1; }
+          [ "${P:-0}" != "0" ] || { echo "::error title=一条都没跑到::pass=0"; exit 1; }
       - name: 结果摘要（免登录可见）
         if: always()
         run: |
@@ -175,9 +213,12 @@ jobs:
             /tmp/install.log
             /tmp/instr-cases.txt
             /tmp/instr-screen.txt
+            /tmp/emu.log
             /tmp/abp-main.png
             /tmp/abp-ui.xml
           if-no-files-found: warn
-      - name: 终态清数据
+      - name: 终态清理
         if: always()
-        run: adb shell pm clear com.vmb.auto || true
+        run: |
+          adb shell pm clear com.vmb.auto >/dev/null 2>&1 || true
+          adb emu kill >/dev/null 2>&1 || true
