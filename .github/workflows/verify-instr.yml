@@ -1,0 +1,145 @@
+name: verify-instr
+
+# 仪器化单项诊断流水（TD-A14）：只跑「交互 · 仪器化」，带超时与全量 logcat。
+# 目的：把「am instrument 卡住/失败」定位到具体是「App 起不来」「instrumentation 拉不起来」还是「用例断言失败」。
+# 跑通后结论并回 verify.yml，这个文件可删。
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/verify-instr.yml'
+
+permissions:
+  contents: read
+
+env:
+  UPDATE_JSON: https://ghproxy.net/https://raw.githubusercontent.com/A-9420/autobrowserpro-update/main/update.json
+
+jobs:
+  instrumented:
+    name: 交互 · 仪器化（诊断）
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: KVM 自检
+        run: |
+          echo "cpu virt flags: $(grep -cE 'vmx|svm' /proc/cpuinfo || true)"
+          ls -l /dev/kvm || echo "没有 /dev/kvm"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: 装 SDK 组件
+        run: |
+          set -e
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" "platform-tools" "emulator" "system-images;android-34;default;x86_64" >/dev/null 2>&1 || true
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: 取 APK 并做 ABI 适配（去 lib 重签）
+        run: |
+          set -e
+          curl -fsSL --retry 3 --max-time 60 "$UPDATE_JSON" -o /tmp/u.json
+          URL=$(python3 -c "import json;d=json.load(open('/tmp/u.json',encoding='utf-8'));print(d.get('apkUrl') or '')")
+          echo "APK：$URL"
+          curl -fsSL --retry 3 --max-time 600 "$URL" -o /tmp/abp.apk
+          ABI=$(python3 -c "import zipfile;z=zipfile.ZipFile('/tmp/abp.apk');print(' '.join(sorted({n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.count('/')>1})))")
+          echo "ABI：[$ABI]"
+          rm -rf /tmp/re /tmp/abp-nolib.apk /tmp/abp-aligned.apk
+          mkdir -p /tmp/re && (cd /tmp/re && unzip -q /tmp/abp.apk && rm -rf lib META-INF && zip -qr /tmp/abp-nolib.apk .)
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}zipalign" -f 4 /tmp/abp-nolib.apk /tmp/abp-aligned.apk
+          keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android \
+            -alias ci -dname "CN=CI" -keyalg RSA -keysize 2048 -validity 3650 >/dev/null 2>&1
+          "${BT}apksigner" sign --ks /tmp/ci.jks --ks-pass pass:android --key-pass pass:android \
+            --out /tmp/abp-ci.apk /tmp/abp-aligned.apk
+          "${BT}apksigner" verify /tmp/abp-ci.apk
+          ls -l /tmp/abp-ci.apk
+      - name: 建 AVD 并等开机
+        run: |
+          set -e
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ci34 \
+            -k "system-images;android-34;default;x86_64" --force >/dev/null 2>&1
+          nohup "$ANDROID_HOME/emulator/emulator" -avd ci34 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          adb wait-for-device
+          BOOT=""
+          for i in $(seq 1 90); do
+            BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$BOOT" = "1" ] && break
+            sleep 4
+          done
+          echo "boot_completed=[$BOOT]"
+          [ "$BOOT" = "1" ] || { echo "::error title=AVD 没起来::$(tail -5 /tmp/emu.log | tr '\n' ' ')"; exit 1; }
+          adb shell wm size
+          adb shell wm density
+          echo "::notice title=AVD 就绪::$(adb shell wm size | tr -d '\r')"
+      - name: 装包 + 先单独拉一次 App（定位崩溃/ANR）
+        run: |
+          adb shell pm uninstall com.vmb.auto >/dev/null 2>&1 || true
+          adb install -r /tmp/abp-ci.apk 2>&1 | tee /tmp/install.log
+          adb shell pm list packages | grep -q 'package:com.vmb.auto' \
+            && echo "::notice title=安装::已装上" \
+            || { echo "::error title=安装失败::$(tail -3 /tmp/install.log | tr '\n' ' ')"; exit 1; }
+          adb logcat -c || true
+          timeout 120 adb shell am start -W -n com.vmb.auto/com.vmb.auto.MainActivity 2>&1 | tee /tmp/start.log || true
+          sleep 5
+          adb exec-out screencap -p > /tmp/pre.png 2>/dev/null || true
+          adb logcat -d > /tmp/logcat-pre.txt 2>/dev/null || true
+          echo "::notice title=冷启动::$(tail -4 /tmp/start.log | tr '\n' ' ')"
+          if grep -qE 'FATAL EXCEPTION|ANR in com.vmb.auto' /tmp/logcat-pre.txt; then
+            echo "::warning title=App 启动异常::$(grep -E 'FATAL EXCEPTION|ANR in com.vmb.auto' /tmp/logcat-pre.txt | head -2 | tr '\n' ' ')"
+          fi
+      - name: 跑仪器化（硬超时 300s）
+        run: |
+          set +e
+          timeout 300 adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation > /tmp/instr.log 2>&1
+          echo "instrument_rc=$?" | tee -a /tmp/instr.log
+          adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt 2>/dev/null || true
+          adb logcat -d > /tmp/logcat-full.txt 2>/dev/null || true
+          adb exec-out screencap -p > /tmp/main.png 2>/dev/null || true
+          tail -20 /tmp/instr.log
+          P=$(grep -oE 'pass=[0-9]+' /tmp/instr.log | tail -1 | cut -d= -f2)
+          F=$(grep -oE 'fail=[0-9]+' /tmp/instr.log | tail -1 | cut -d= -f2)
+          echo "::notice title=仪器化::pass=${P:-0} fail=${F:-0}"
+          grep -E '^(OK|NG) ' /tmp/instr-cases.txt | tail -15 || true
+      - name: 结论汇总（免登录可见）
+        if: always()
+        run: |
+          {
+            echo "## 交互 · 仪器化（诊断）"
+            echo "### 安装"; echo '```'; tail -3 /tmp/install.log 2>/dev/null || echo 无; echo '```'
+            echo "### 冷启动"; echo '```'; tail -6 /tmp/start.log 2>/dev/null || echo 无; echo '```'
+            echo "### 仪器化"; echo '```'; tail -25 /tmp/instr.log 2>/dev/null || echo 无; echo '```'
+            echo "### 用例"; echo '```'; grep -E '^(OK|NG) ' /tmp/instr-cases.txt 2>/dev/null | tail -15 || echo 无; echo '```'
+            echo "### 崩溃/ANR"; echo '```'
+            grep -E 'FATAL EXCEPTION|ANR in com.vmb.auto' /tmp/logcat-full.txt 2>/dev/null | head -8 || echo 无
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: 证据归档
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instr-diagnose
+          path: |
+            /tmp/instr.log
+            /tmp/install.log
+            /tmp/start.log
+            /tmp/instr-cases.txt
+            /tmp/logcat-pre.txt
+            /tmp/logcat-full.txt
+            /tmp/emu.log
+            /tmp/pre.png
+            /tmp/main.png
+          if-no-files-found: warn
+      - name: 清理
+        if: always()
+        run: |
+          adb shell pm clear com.vmb.auto >/dev/null 2>&1 || true
+          adb emu kill >/dev/null 2>&1 || true
