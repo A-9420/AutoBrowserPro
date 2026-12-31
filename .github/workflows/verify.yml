@@ -3,9 +3,12 @@ name: verify
 # TD-A14 收口：把「JVM 单测（验逻辑）」与「仪器化测试（验交互）」两条通道都放到 GitHub 托管的
 # 真 KVM 环境里执行 —— 本机（容器、无 /dev/kvm）跑不起来的仪器化，在这里能真跑出结果。
 #
-# 为什么源码不 checkout：
-#   本工程 build.sh 依赖 libs/（onnxruntime 13M + so 16M，刻意不进源码包），所以 CI 不出包；
-#   被测源码与测试从已交付产物取（源码 zip + tests zip），保证验的就是已发布那一版。
+# 两条工程约束（不是缺陷，别乱改）：
+#   1. build.sh 依赖 libs/（onnxruntime 13M + so 16M，刻意不进源码包），所以 CI 不出包，
+#      被测源码与测试从已交付产物取（源码 zip + tests zip），验的就是已发布那一版。
+#   2. APK 只带 arm64-v8a 原生库，而 AVD 是 x86_64 —— 直装会 INSTALL_FAILED_NO_MATCHING_ABIS。
+#      所以 instrumented job 会先探测 ABI：无 x86 库时去掉 lib/ 重签（OCR 的 so 加载处有 Throwable 兜底，
+#      交互用例不碰 OCR），在 summary 里写明「本次验的是去原生库副本」。
 #
 # 触发：push main / 手动（可指定 apk_url 只验某个包）。
 
@@ -49,22 +52,35 @@ jobs:
       - name: 准备 android.jar
         run: |
           set -e
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" 2>&1 | tail -3
           test -f "$ANDROID_HOME/platforms/android-34/android.jar"
       - name: 跑 JVM 单测
         working-directory: /tmp/abp
         run: |
-          set -e
+          set -o pipefail
           export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           export ABP_JDK_BIN="$JAVA_HOME/bin"
-          bash tests/unit.sh
+          bash tests/unit.sh 2>&1 | tee /tmp/unit.log
       - name: 跑脚本回环（导入→归一→导出→再导入）
         working-directory: /tmp/abp
         run: |
-          set -e
+          set -o pipefail
           export ABP_ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           export ABP_JDK_BIN="$JAVA_HOME/bin"
-          bash tests/script-roundtrip.sh
+          bash tests/script-roundtrip.sh 2>&1 | tee /tmp/roundtrip.log
+      - name: 结果摘要（免登录可见）
+        if: always()
+        run: |
+          {
+            echo "## 逻辑 · JVM 单测"
+            echo '```'
+            tail -12 /tmp/unit.log 2>/dev/null || echo "无单测日志"
+            echo '```'
+            echo "## 脚本回环"
+            echo '```'
+            tail -8 /tmp/roundtrip.log 2>/dev/null || echo "无回环日志"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   instrumented:
     name: 交互 · 仪器化（AVD）
@@ -78,7 +94,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
-      - name: 取 APK
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: 取 APK 并按 ABI 适配
         run: |
           set -e
           URL="${{ inputs.apk_url }}"
@@ -90,7 +110,27 @@ jobs:
           test -n "$URL"
           curl -fsSL --retry 3 --max-time 600 "$URL" -o /tmp/abp.apk
           ls -l /tmp/abp.apk
-          python3 -c "import zipfile;print('apk entries', len(zipfile.ZipFile('/tmp/abp.apk').namelist()))"
+          ABI=$(python3 -c "import zipfile;z=zipfile.ZipFile('/tmp/abp.apk');print(' '.join(sorted({n.split('/')[1] for n in z.namelist() if n.startswith('lib/') and n.count('/')>1})))")
+          echo "APK 原生库 ABI：[$ABI]"
+          if echo "$ABI" | grep -qE 'x86_64|x86'; then
+            cp /tmp/abp.apk /tmp/abp-ci.apk
+            echo "note=原包（含 x86 原生库）" > /tmp/abi-note.txt
+          else
+            echo "APK 无 x86 原生库，做去 lib 重签副本（OCR so 加载有 Throwable 兜底，交互用例不碰 OCR）"
+            rm -rf /tmp/re /tmp/abp-nolib.apk /tmp/abp-aligned.apk
+            mkdir -p /tmp/re && (cd /tmp/re && unzip -q /tmp/abp.apk && rm -rf lib META-INF && zip -qr /tmp/abp-nolib.apk .)
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+            echo "build-tools：$BT"
+            "${BT}zipalign" -f 4 /tmp/abp-nolib.apk /tmp/abp-aligned.apk
+            keytool -genkeypair -keystore /tmp/ci.jks -storepass android -keypass android \
+              -alias ci -dname "CN=CI" -keyalg RSA -keysize 2048 -validity 3650 >/dev/null 2>&1
+            "${BT}apksigner" sign --ks /tmp/ci.jks --ks-pass pass:android --key-pass pass:android \
+              --out /tmp/abp-ci.apk /tmp/abp-aligned.apk
+            "${BT}apksigner" verify /tmp/abp-ci.apk
+            echo "note=去原生库重签副本（原包 ABI：$ABI）" > /tmp/abi-note.txt
+          fi
+          cat /tmp/abi-note.txt
+          ls -l /tmp/abp-ci.apk
       - name: 起 AVD 跑仪器化
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -100,16 +140,31 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           script: |
-            set -e
+            set -o pipefail
             adb shell pm uninstall com.vmb.auto || true
-            adb install -r /tmp/abp.apk
-            adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation | tee /tmp/instr.log
-            adb shell screencap -p /sdcard/abp.png && adb pull /sdcard/abp.png /tmp/abp-main.png
+            adb install -r /tmp/abp-ci.apk 2>&1 | tee /tmp/install.log
+            adb shell am instrument -w -r com.vmb.auto/com.vmb.auto.AbpInstrumentation 2>&1 | tee /tmp/instr.log
+            adb shell screencap -p /sdcard/abp.png && adb pull /sdcard/abp.png /tmp/abp-main.png || true
             adb shell uiautomator dump /sdcard/abp.xml >/dev/null 2>&1 && adb pull /sdcard/abp.xml /tmp/abp-ui.xml || true
-            adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt || true
-            adb shell dumpsys window displays | head -20 > /tmp/instr-screen.txt || true
+            adb logcat -d -s AbpInstrumentation:I > /tmp/instr-cases.txt 2>/dev/null || true
+            adb shell dumpsys window displays > /tmp/instr-screen.txt 2>/dev/null || true
             grep -qE 'fail=0' /tmp/instr.log
             grep -qE 'pass=[1-9]' /tmp/instr.log
+      - name: 结果摘要（免登录可见）
+        if: always()
+        run: |
+          {
+            echo "## 交互 · 仪器化（AVD）"
+            echo "- 包口径：$(cat /tmp/abi-note.txt 2>/dev/null || echo 未记录)"
+            echo "### 安装"
+            echo '```'
+            tail -5 /tmp/install.log 2>/dev/null || echo 无安装日志
+            echo '```'
+            echo "### 仪器化"
+            echo '```'
+            grep -E 'RESULT|INSTRUMENTATION|shortMsg|pass=|fail=|Exception|Error' /tmp/instr.log 2>/dev/null | tail -20 || echo 无仪器化日志
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: 证据归档
         if: always()
         uses: actions/upload-artifact@v4
@@ -117,6 +172,7 @@ jobs:
           name: instrumented-evidence
           path: |
             /tmp/instr.log
+            /tmp/install.log
             /tmp/instr-cases.txt
             /tmp/instr-screen.txt
             /tmp/abp-main.png
